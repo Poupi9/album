@@ -2,8 +2,9 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { normalizeInviteCode } from '../shared/invite.ts';
+import type { User } from '../shared/types.ts';
 import { assertNotBlocked, recordFailure } from './attempts.ts';
-import { type App, fail, readJson, type SessionUser } from './http.ts';
+import { type App, fail, readJson } from './http.ts';
 import { hashPassword, verifyPassword } from './password.ts';
 
 const COOKIE = 'album_session';
@@ -67,7 +68,7 @@ export const requireUser: MiddlewareHandler<App> = async (c, next) => {
          WHERE sessions.token_hash = ? AND sessions.expires_at > ?`,
       )
         .bind(await sha256Hex(token), Date.now())
-        .first<SessionUser>()
+        .first<User>()
     : null;
   if (!user) fail(401, 'signed_out', 'Connecte-toi pour continuer.');
   c.set('user', user);
@@ -78,7 +79,7 @@ export const auth = new Hono<App>()
   .post('/signup', async (c) => {
     const body = await readJson(c, signupBody);
     await assertSignupAllowed(c, body.code);
-    const user: SessionUser = { id: crypto.randomUUID(), email: body.email, name: body.name };
+    const user: User = { id: crypto.randomUUID(), email: body.email, name: body.name };
     const inserted = await c.env.DB.prepare(
       `INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (email) DO NOTHING`,
@@ -97,7 +98,7 @@ export const auth = new Hono<App>()
     await assertNotBlocked(c.env.DB, key);
     const row = await c.env.DB.prepare('SELECT id, email, name, password_hash FROM users WHERE email = ?')
       .bind(body.email)
-      .first<SessionUser & { password_hash: string }>();
+      .first<User & { password_hash: string }>();
     if (!row || !(await verifyPassword(body.password, row.password_hash))) {
       await recordFailure(c.env.DB, key);
       fail(401, 'bad_credentials', 'E-mail ou mot de passe incorrect.');

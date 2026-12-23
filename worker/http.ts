@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
+import type { Role, Theme, User } from '../shared/types.ts';
 
 export interface Env {
   DB: D1Database;
@@ -11,15 +12,27 @@ export interface Env {
   SIGNUP_CODE?: string;
 }
 
-export interface SessionUser {
+export interface AlbumRow {
   id: string;
-  email: string;
-  name: string;
+  title: string;
+  start_date: string | null;
+  end_date: string | null;
+  theme: Theme;
+  invite_code: string;
+  password_hash: string;
+  creator_id: string;
+  created_at: number;
 }
 
 export interface App {
   Bindings: Env;
-  Variables: { user: SessionUser };
+  Variables: {
+    /** Posé par requireUser. */
+    user: User;
+    /** Posés par requireMember et requirePhoto. */
+    album: AlbumRow;
+    role: Role;
+  };
 }
 
 export class ApiFailure extends HTTPException {

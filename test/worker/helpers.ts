@@ -53,3 +53,20 @@ export async function signUp(name: string): Promise<Client> {
   client.id = res.body.user.id;
   return client;
 }
+
+export const ALBUM_PASSWORD = 'marmotte';
+
+export async function createAlbum(creator: Client): Promise<{ id: string; inviteCode: string }> {
+  const res = await creator.post('/api/albums', {
+    title: 'Dolomites',
+    startDate: '2026-07-12',
+    endDate: '2026-07-20',
+    theme: 'montagne',
+    password: ALBUM_PASSWORD,
+  });
+  if (res.status !== 201) throw new Error(`album impossible : ${JSON.stringify(res.body)}`);
+  return res.body.album;
+}
+
+export const joinAlbum = (client: Client, album: { inviteCode: string }) =>
+  client.post('/api/albums/join', { code: album.inviteCode, password: ALBUM_PASSWORD });
