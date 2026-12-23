@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { z } from 'zod';
 
 export interface Env {
   DB: D1Database;
@@ -35,9 +36,24 @@ export function fail(status: ContentfulStatusCode, code: string, message: string
   throw new ApiFailure(status, code, message);
 }
 
+export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    fail(400, 'invalid', result.error.issues[0]?.message ?? 'Requête invalide.');
+  }
+  return result.data;
+}
+
+export async function readJson<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
+  return parse(schema, await c.req.json().catch(() => null));
+}
+
 export function errorResponse(error: Error, c: Context): Response {
   if (error instanceof ApiFailure) {
-    return c.json({ error: { code: error.code, message: error.message } }, error.status);
+    return c.json(
+      { error: { code: error.code, message: error.message } },
+      error.status as ContentfulStatusCode,
+    );
   }
   if (error instanceof HTTPException) {
     return c.json(
