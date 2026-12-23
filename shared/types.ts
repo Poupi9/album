@@ -82,3 +82,13 @@ export interface TrashedPhoto {
   thumbKey: string;
   deletedAt: number;
 }
+
+export interface Comment {
+  id: string;
+  userId: string;
+  userName: string;
+  text: string;
+  /** Renseigné pour un souvenir de journée, null pour un commentaire de photo. */
+  day: string | null;
+  createdAt: number;
+}
