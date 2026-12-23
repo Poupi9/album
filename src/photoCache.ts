@@ -1,6 +1,10 @@
 import { byOrder, type Slot } from '../shared/order.ts';
 import type { Photo, Vote } from '../shared/types.ts';
 
+/** La date vient du nom du fichier ou du fichier lui-même : elle peut être fausse. */
+export const isUncertain = (photo: Photo): boolean =>
+  photo.takenAtSource === 'filename' || photo.takenAtSource === 'file';
+
 /** Change mon vote dans la liste affichée, sans attendre le serveur. */
 export function applyVote(photos: Photo[], photoId: string, value: Vote | null): Photo[] {
   return photos.map((photo) => {

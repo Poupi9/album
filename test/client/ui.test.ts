@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Photo } from '../../shared/types.ts';
-import { count, formatDateRange, formatInstant } from '../../src/format.ts';
+import { count, formatDateRange, formatInstant, fromDateInput, toDateInput } from '../../src/format.ts';
 import { inviteMessage, safeNext } from '../../src/invite.ts';
 import { applyMove, applyVote } from '../../src/photoCache.ts';
 
@@ -50,6 +50,13 @@ describe('textes', () => {
   test('l’heure d’une photo ne dépend pas du fuseau de l’ordinateur', () => {
     expect(formatInstant(Date.UTC(2026, 6, 15, 23, 5))).toBe('mercredi 15 juillet 2026 à 23:05');
   });
+});
+
+test('le champ « changer la date » garde l’heure exacte, sans fuseau', () => {
+  const at = Date.UTC(2026, 6, 15, 23, 5);
+  expect(toDateInput(at)).toBe('2026-07-15T23:05');
+  expect(fromDateInput('2026-07-15T23:05')).toBe(at);
+  expect(fromDateInput('')).toBeNull();
 });
 
 describe('invitation', () => {

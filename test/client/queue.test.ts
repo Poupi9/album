@@ -52,6 +52,16 @@ describe('UploadQueue', () => {
     expect(queue.state).toMatchObject({ total: 4, done: 2, skipped: 2 });
   });
 
+  test('une photo supprimée du site puis resélectionnée repart', async () => {
+    const online = new Set<string>();
+    const { queue, sent } = setup({ knownHashes: async () => [...online] });
+    await queue.add(photos(1));
+    online.clear();
+    await queue.add(photos(1));
+    expect(sent).toEqual(['0.jpg', '0.jpg']);
+    expect(queue.state).toMatchObject({ done: 2, skipped: 0 });
+  });
+
   test('le même contenu sous deux noms ne part qu’une fois', async () => {
     const { queue, sent } = setup();
     await queue.add([photo('a.jpg', 'pareil'), photo('a (1).jpg', 'pareil')]);
@@ -143,6 +153,28 @@ describe('UploadQueue', () => {
     await late;
     expect(sent).toEqual(['a.jpg', 'tardive.jpg']);
     expect(queue.state).toMatchObject({ total: 2, done: 2, active: false });
+  });
+
+  test('clear oublie un envoi terminé, jamais un envoi en cours', async () => {
+    const { queue } = setup();
+    const running = queue.add(photos(2));
+    queue.clear();
+    expect(queue.state.total).toBe(2);
+    await running;
+    queue.clear();
+    expect(queue.state).toEqual({ total: 0, done: 0, skipped: 0, ignored: 0, failed: [], active: false });
+  });
+
+  test('après clear, les photos en échec ne sont pas relancées', async () => {
+    const { queue } = setup({
+      send: async () => {
+        throw new ApiError(400, 'not_jpeg', 'Refusée');
+      },
+    });
+    await queue.add(photos(1));
+    queue.clear();
+    await queue.retryFailed();
+    expect(queue.state).toMatchObject({ total: 0, failed: [] });
   });
 
   test('on peut ajouter des photos pendant un envoi', async () => {

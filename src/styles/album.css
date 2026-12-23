@@ -1,0 +1,428 @@
+/* --- Chronologie --- */
+
+.page.wide {
+  max-width: 1400px;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 28px;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+
+.day {
+  /* 2 000 photos : le navigateur ne calcule que les journées proches de l'écran. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 700px;
+  margin-bottom: 40px;
+}
+
+.day > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  margin-bottom: 8px;
+}
+
+.day h2::first-letter {
+  text-transform: uppercase;
+}
+
+.day > header .button {
+  margin-left: auto;
+  padding: 0 8px;
+  color: var(--ink-soft);
+}
+
+.day-notes {
+  display: grid;
+  gap: 12px;
+  max-width: 65ch;
+  margin-bottom: 16px;
+}
+
+.day-photos {
+  --row: clamp(110px, 20vw, 210px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Remplit la fin de la dernière rangée, pour ne pas étirer ses photos. */
+.day-photos::after {
+  content: '';
+  flex: 1000000 1 0;
+}
+
+.tile {
+  position: relative;
+  flex: calc(var(--ratio) * 100) 1 calc(var(--ratio) * var(--row));
+  max-width: 100%;
+  aspect-ratio: var(--ratio);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-photo);
+  background: var(--sunken);
+  -webkit-touch-callout: none;
+}
+
+.tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tile[data-moving] {
+  opacity: 0.3;
+}
+
+.tile-marks {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 6px;
+  color: #fff;
+  filter: drop-shadow(0 0 3px rgb(0 0 0 / 0.7));
+}
+
+.drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  overflow: hidden;
+  border-radius: var(--radius-photo);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.drag-ghost img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.drag-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 19;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--page);
+  pointer-events: none;
+}
+
+.is-dragging,
+.is-dragging * {
+  cursor: grabbing !important;
+}
+
+/* --- Souvenirs --- */
+
+.comments {
+  display: grid;
+  gap: 12px;
+}
+
+.comments li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.comments li p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.comments li span {
+  grid-row: 2;
+}
+
+.comments li .icon-button {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  color: var(--ink-soft);
+}
+
+.comment-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.comment-form .button {
+  min-height: 48px;
+}
+
+/* --- Envoi --- */
+
+.file-button {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.file-button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-button input::file-selector-button {
+  cursor: pointer;
+}
+
+.file-button:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.drop-zone {
+  position: fixed;
+  inset: 12px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--page) 88%, transparent);
+  font-size: 22px;
+  font-weight: 620;
+  pointer-events: none;
+}
+
+.upload-status {
+  position: fixed;
+  right: var(--gutter);
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 10;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100vw - 2 * var(--gutter)));
+  max-height: 50dvh;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.12);
+  transition:
+    opacity var(--quick) var(--ease-out),
+    transform var(--quick) var(--ease-out);
+}
+
+@starting-style {
+  .upload-status {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.upload-status > .icon-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.upload-status > [role='status'] {
+  padding-right: 36px;
+}
+
+.upload-status li {
+  overflow-wrap: anywhere;
+}
+
+.upload-status summary {
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--sunken);
+}
+
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: 0 50%;
+  transition: transform var(--dialog) linear;
+}
+
+/* --- Visionneuse --- */
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: 0;
+  background: var(--page);
+  transition: opacity var(--quick) var(--ease-out);
+}
+
+@starting-style {
+  .viewer[open] {
+    opacity: 0;
+  }
+}
+
+.viewer[open] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) 380px;
+}
+
+.viewer-stage {
+  position: relative;
+  overflow: hidden;
+  background: #0e0f10;
+  color: #fff;
+}
+
+.viewer-track {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  /* Garde le zoom à deux doigts, que la bibliothèque de geste coupe par défaut. */
+  touch-action: pan-y pinch-zoom !important;
+}
+
+.viewer-track:active {
+  cursor: grabbing;
+}
+
+.viewer-track img {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* La vignette, déjà chargée, tient la place pendant que la grande arrive. */
+  background: center / contain no-repeat;
+}
+
+.viewer-previous,
+.viewer-next,
+.viewer-close {
+  position: absolute;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+}
+
+.viewer-previous,
+.viewer-next {
+  top: calc(50% - 22px);
+}
+
+.viewer-previous {
+  left: 12px;
+}
+
+.viewer-next {
+  right: 12px;
+}
+
+.viewer-close {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 12px;
+}
+
+.viewer-count {
+  position: absolute;
+  top: calc(23px + env(safe-area-inset-top, 0px));
+  left: 68px;
+  color: #fff;
+  text-shadow: 0 0 4px rgb(0 0 0 / 0.8);
+  pointer-events: none;
+}
+
+.viewer-panel {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  padding: 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.viewer-panel h2::first-letter {
+  text-transform: uppercase;
+}
+
+.votes {
+  display: flex;
+  gap: 8px;
+}
+
+.votes .button {
+  flex: 1;
+}
+
+.votes .button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+@media (max-width: 760px) {
+  .viewer[open] {
+    grid-template: minmax(0, 1.5fr) minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .viewer-panel {
+    gap: 16px;
+    padding: 16px var(--gutter) calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+  /* La date prend toute la ligne : le bouton passe dessous, du même côté qu'elle. */
+  .day > header .button {
+    margin-left: -8px;
+  }
+  .viewer-panel > .votes {
+    order: -1;
+  }
+  /* Au doigt, on balaie ; les flèches cacheraient la photo. */
+  .viewer-previous,
+  .viewer-next {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upload-status {
+    transition-property: opacity;
+  }
+  @starting-style {
+    .upload-status {
+      transform: none;
+    }
+  }
+}

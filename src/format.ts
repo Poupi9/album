@@ -22,3 +22,11 @@ export const formatInstant = (ms: number): string => `${fullDate.format(ms)} à 
 export function count(n: number, singular: string, many = `${singular}s`): string {
   return `${integer.format(n)} ${plural.select(n) === 'one' ? singular : many}`;
 }
+
+/** Valeur d'un champ « datetime-local », et retour. */
+export const toDateInput = (ms: number): string => new Date(ms).toISOString().slice(0, 16);
+
+export function fromDateInput(value: string): number | null {
+  const time = Date.parse(`${value}Z`);
+  return Number.isNaN(time) ? null : time;
+}

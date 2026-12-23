@@ -1,8 +1,7 @@
 import { LogOut, Plus } from 'lucide-react';
 import { Link } from 'wouter';
 import type { AlbumSummary } from '../../shared/types.ts';
-import { api } from '../api.ts';
-import { photoUrl, resetSession, useAlbums } from '../data.ts';
+import { photoUrl, signOut, useAlbums } from '../data.ts';
 import { count, formatDateRange } from '../format.ts';
 import { Failure, Loading } from '../ui/controls.tsx';
 
@@ -54,7 +53,7 @@ export function Albums() {
             className="icon-button"
             aria-label="Se déconnecter"
             title="Se déconnecter"
-            onClick={() => void api.post('/auth/logout').finally(resetSession)}
+            onClick={() => void signOut()}
           >
             <LogOut size={20} />
           </button>

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import {
+  Component,
   type ComponentProps,
   type FormEvent,
   type ReactNode,
@@ -166,4 +167,26 @@ export function Failure({ error, retry }: { error: unknown; retry?: () => void }
       )}
     </div>
   );
+}
+
+/** Une erreur d'affichage imprévue montre un message au lieu d'une page blanche. */
+export class CrashScreen extends Component<{ children: ReactNode }, { crashed: boolean }> {
+  override state = { crashed: false };
+
+  static getDerivedStateFromError() {
+    return { crashed: true };
+  }
+
+  override render() {
+    if (!this.state.crashed) return this.props.children;
+    return (
+      <div className="page empty" role="alert">
+        <h2>Quelque chose s'est mal passé</h2>
+        <p>Tes photos sont en sécurité. Recharge la page pour continuer.</p>
+        <button className="button" onClick={() => location.reload()}>
+          Recharger
+        </button>
+      </div>
+    );
+  }
 }

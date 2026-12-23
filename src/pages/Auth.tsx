@@ -1,6 +1,6 @@
 import { Link, useLocation, useSearchParams } from 'wouter';
 import { api } from '../api.ts';
-import { resetSession } from '../data.ts';
+import { signedIn } from '../data.ts';
 import { safeNext } from '../invite.ts';
 import { Field, Form } from '../ui/controls.tsx';
 
@@ -14,7 +14,7 @@ export function Auth({ mode }: { mode: 'login' | 'signup' }) {
 
   const connect = async (values: Record<string, string>) => {
     await api.post(`/auth/${mode}`, values);
-    await resetSession();
+    await signedIn();
     navigate(next, { replace: true });
   };
 

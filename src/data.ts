@@ -1,4 +1,11 @@
-import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { Slot } from '../shared/order.ts';
 import type { AlbumDetail, AlbumSummary, Comment, Photo, User, Vote } from '../shared/types.ts';
@@ -8,7 +15,14 @@ import { applyMove, applyVote } from './photoCache.ts';
 const canRetry = (failures: number, error: Error) =>
   error instanceof ApiError && error.retryable && failures < 2;
 
-export const queryClient = new QueryClient({
+/** Session expirée : l'application revient d'elle-même à l'écran de connexion. */
+const onError = (error: Error) => {
+  if (error instanceof ApiError && error.status === 401) queryClient.setQueryData(['me'], null);
+};
+
+export const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({ onError }),
+  mutationCache: new MutationCache({ onError }),
   defaultOptions: {
     // « always » : hors ligne, on veut une erreur visible, pas une attente muette.
     queries: { staleTime: 30_000, retry: canRetry, networkMode: 'always' },
@@ -48,10 +62,19 @@ export const useMe = () =>
     },
   });
 
-/** À appeler après une connexion ou une déconnexion : rien ne doit rester de l'autre compte. */
-export async function resetSession(): Promise<void> {
+export async function signedIn(): Promise<void> {
   queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' });
   await queryClient.refetchQueries({ queryKey: keys.me });
+}
+
+export async function signOut(): Promise<void> {
+  try {
+    await api.post('/auth/logout');
+    // Recharge la page : rien ne reste en mémoire du compte quitté.
+    location.assign('/connexion');
+  } catch (error) {
+    toast.error("La déconnexion n'a pas marché", { description: messageOf(error) });
+  }
 }
 
 export const useAlbums = () =>

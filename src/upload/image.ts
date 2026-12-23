@@ -35,16 +35,24 @@ async function decode(file: File): Promise<ImageBitmap> {
     if (!HEIC_NAME.test(file.name) && !/hei[cf]/.test(file.type)) throw error;
     // Chrome et Firefox ne lisent pas les photos d'iPhone. Le convertisseur est
     // lourd : on ne le charge que si une telle photo se présente.
-    const { heicTo } = await import('heic-to');
+    const { heicTo } = await import('heic-to/next');
     return heicTo({ blob: file, type: 'bitmap' });
   }
 }
 
-function draw(source: CanvasImageSource, width: number, height: number): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d')!;
+type Canvas = HTMLCanvasElement | OffscreenCanvas;
+
+function createCanvas(width: number, height: number): Canvas {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
+  return Object.assign(document.createElement('canvas'), { width, height });
+}
+
+const contextOf = (canvas: Canvas) =>
+  canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+function draw(source: CanvasImageSource, width: number, height: number): Canvas {
+  const canvas = createCanvas(width, height);
+  const context = contextOf(canvas);
   context.fillStyle = '#fff';
   context.fillRect(0, 0, width, height);
   context.imageSmoothingQuality = 'high';
@@ -52,19 +60,24 @@ function draw(source: CanvasImageSource, width: number, height: number): HTMLCan
   return canvas;
 }
 
-const toJpeg = (canvas: HTMLCanvasElement, quality: number) =>
-  new Promise<Blob>((resolve, reject) =>
+function toJpeg(canvas: Canvas, quality: number): Promise<Blob> {
+  if ('convertToBlob' in canvas) return canvas.convertToBlob({ type: 'image/jpeg', quality });
+  return new Promise((resolve, reject) =>
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error('canvas vide'))),
       'image/jpeg',
       quality,
     ),
   );
+}
 
-function fingerprint(source: HTMLCanvasElement): string {
-  const { data } = draw(source, DHASH_WIDTH, DHASH_HEIGHT)
-    .getContext('2d')!
-    .getImageData(0, 0, DHASH_WIDTH, DHASH_HEIGHT);
+function fingerprint(source: Canvas): string {
+  const { data } = contextOf(draw(source, DHASH_WIDTH, DHASH_HEIGHT)).getImageData(
+    0,
+    0,
+    DHASH_WIDTH,
+    DHASH_HEIGHT,
+  );
   const gray = new Uint8Array(DHASH_WIDTH * DHASH_HEIGHT);
   for (let i = 0; i < gray.length; i++) {
     gray[i] = 0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!;

@@ -71,6 +71,13 @@ export class UploadQueue<Prepared> {
     return this.#run();
   }
 
+  /** Oublie le bilan d'un envoi terminé. Sans effet pendant un envoi. */
+  clear(): void {
+    if (this.#running) return;
+    this.#failedFiles = [];
+    this.#update(EMPTY_QUEUE);
+  }
+
   #update(change: Partial<QueueState>): void {
     this.state = { ...this.state, ...change };
     for (const listener of this.#listeners) listener();
@@ -90,7 +97,9 @@ export class UploadQueue<Prepared> {
     this.#update({ active: true });
     // Sans cette liste on renverrait des photos pour rien, mais le serveur
     // reconnaît lui aussi les doublons : ce n'est pas une raison de s'arrêter.
-    for (const hash of await this.deps.knownHashes().catch(() => [])) this.#seen.add(hash);
+    const known = await this.deps.knownHashes().catch(() => null);
+    // On repart de la liste du serveur : une photo supprimée depuis peut revenir.
+    if (known) this.#seen = new Set(known);
     while (this.#pending.length > 0) {
       await Promise.all(Array.from({ length: PARALLEL_SENDS }, () => this.#work()));
     }

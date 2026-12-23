@@ -2,6 +2,8 @@ import { ChevronLeft } from 'lucide-react';
 import { Link } from 'wouter';
 import { useAlbum } from '../data.ts';
 import { Failure, Loading } from '../ui/controls.tsx';
+import { UploadStatus } from '../upload/UploadPanel.tsx';
+import { Album } from './Album.tsx';
 
 const TABS = [
   { page: undefined, label: 'Photos' },
@@ -33,6 +35,8 @@ export function AlbumLayout({ id, page }: { id: string; page?: string }) {
           ))}
         </nav>
       </header>
+      {!page && <Album album={album.data} />}
+      <UploadStatus albumId={id} />
     </div>
   );
 }
