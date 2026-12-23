@@ -31,7 +31,7 @@ export interface Member {
   seenCount: number;
 }
 
-export interface AlbumDetail extends AlbumSummary {
+export interface AlbumDetail extends Omit<AlbumSummary, 'coverKey'> {
   inviteCode: string;
   members: Member[];
 }

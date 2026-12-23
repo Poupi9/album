@@ -49,23 +49,48 @@ const SUMMARY_SQL = `
   FROM albums a JOIN memberships m ON m.album_id = a.id
   WHERE m.user_id = ? AND a.deleted_at IS NULL`;
 
+type Tally = { id: string; n: number };
+
+/**
+ * Les photos ne sont parcourues que deux fois, quel que soit le nombre de
+ * membres : l'offre gratuite de D1 compte chaque ligne lue.
+ */
 async function albumDetail(c: Context<App>, album: AlbumRow): Promise<AlbumDetail> {
-  const [summary, members] = await c.env.DB.batch([
-    c.env.DB.prepare(`${SUMMARY_SQL} AND a.id = ?`).bind(c.get('user').id, album.id),
+  const me = c.get('user').id;
+  const [people, sent, seen] = await c.env.DB.batch([
     c.env.DB.prepare(
-      `SELECT u.id, u.name, m.role,
-         (SELECT COUNT(*) FROM photos WHERE album_id = m.album_id AND uploader_id = u.id
-           AND deleted_at IS NULL) AS photoCount,
-         (SELECT COUNT(*) FROM votes v JOIN photos p ON p.id = v.photo_id
-           WHERE v.user_id = u.id AND p.album_id = m.album_id AND p.deleted_at IS NULL) AS seenCount
-       FROM memberships m JOIN users u ON u.id = m.user_id
+      `SELECT u.id, u.name, m.role FROM memberships m JOIN users u ON u.id = m.user_id
        WHERE m.album_id = ? ORDER BY m.joined_at, m.rowid`,
     ).bind(album.id),
+    c.env.DB.prepare(
+      `SELECT uploader_id AS id, COUNT(*) AS n FROM photos
+       WHERE album_id = ? AND deleted_at IS NULL GROUP BY uploader_id`,
+    ).bind(album.id),
+    c.env.DB.prepare(
+      `SELECT v.user_id AS id, COUNT(*) AS n FROM photos p JOIN votes v ON v.photo_id = p.id
+       WHERE p.album_id = ? AND p.deleted_at IS NULL GROUP BY v.user_id`,
+    ).bind(album.id),
   ]);
+  const tally = (rows: unknown[]) => new Map((rows as Tally[]).map(({ id, n }) => [id, n]));
+  const sentBy = tally(sent!.results);
+  const seenBy = tally(seen!.results);
+  const members = (people!.results as Pick<Member, 'id' | 'name' | 'role'>[]).map((member) => ({
+    ...member,
+    photoCount: sentBy.get(member.id) ?? 0,
+    seenCount: seenBy.get(member.id) ?? 0,
+  }));
   return {
-    ...(summary!.results[0] as AlbumSummary),
+    id: album.id,
+    title: album.title,
+    startDate: album.start_date,
+    endDate: album.end_date,
+    theme: album.theme,
+    role: members.find((member) => member.id === me)!.role,
+    memberCount: members.length,
+    photoCount: [...sentBy.values()].reduce((sum, n) => sum + n, 0),
+    seenCount: seenBy.get(me) ?? 0,
     inviteCode: album.invite_code,
-    members: members!.results as Member[],
+    members,
   };
 }
 

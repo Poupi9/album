@@ -8,7 +8,15 @@ import {
 } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { Slot } from '../shared/order.ts';
-import type { AlbumDetail, AlbumSummary, Comment, Photo, User, Vote } from '../shared/types.ts';
+import type {
+  AlbumDetail,
+  AlbumSummary,
+  Comment,
+  Photo,
+  TrashedPhoto,
+  User,
+  Vote,
+} from '../shared/types.ts';
 import { api, ApiError } from './api.ts';
 import { applyMove, applyVote } from './photoCache.ts';
 
@@ -25,7 +33,7 @@ export const queryClient: QueryClient = new QueryClient({
   mutationCache: new MutationCache({ onError }),
   defaultOptions: {
     // « always » : hors ligne, on veut une erreur visible, pas une attente muette.
-    queries: { staleTime: 30_000, retry: canRetry, networkMode: 'always' },
+    queries: { staleTime: 2 * 60_000, retry: canRetry, networkMode: 'always' },
     mutations: { retry: canRetry, retryDelay: 600, networkMode: 'always' },
   },
 });
@@ -43,6 +51,7 @@ const keys = {
   photos: (id: string) => ['photos', id] as const,
   comments: (photoId: string) => ['comments', photoId] as const,
   dayComments: (id: string) => ['day-comments', id] as const,
+  trash: (id: string) => ['trash', id] as const,
 };
 
 /** data vaut null quand personne n'est connecté. */
@@ -92,7 +101,6 @@ export const useAlbum = (id: string) =>
 export const usePhotos = (albumId: string) =>
   useQuery({
     queryKey: keys.photos(albumId),
-    staleTime: 2 * 60_000,
     queryFn: async () => {
       const all: Photo[] = [];
       let cursor: string | null = '';
@@ -106,6 +114,12 @@ export const usePhotos = (albumId: string) =>
       return all;
     },
   });
+
+/** Montre les photos qui viennent d'arriver, sans recalculer les compteurs. */
+export async function refreshPhotos(albumId: string): Promise<void> {
+  markCountsStale(albumId);
+  await queryClient.invalidateQueries({ queryKey: keys.photos(albumId) });
+}
 
 export async function refreshAlbum(albumId: string): Promise<void> {
   await Promise.all([
@@ -181,13 +195,31 @@ export const showMove = (albumId: string, photoId: string, changed: Slot[]): voi
   );
 };
 
+/** Les photos que la personne connectée a elle-même supprimées. */
+export const useTrashed = (albumId: string) =>
+  useQuery({
+    queryKey: keys.trash(albumId),
+    queryFn: async () => (await api.get<{ photos: TrashedPhoto[] }>(`/albums/${albumId}/photos/trash`)).photos,
+  });
+
+export async function updateAlbum(albumId: string, changes: Record<string, unknown>): Promise<void> {
+  const { album } = await api.patch<{ album: AlbumDetail }>(`/albums/${albumId}`, changes);
+  queryClient.setQueryData(keys.album(albumId), album);
+  await queryClient.invalidateQueries({ queryKey: keys.albums });
+}
+
+export async function deleteAlbum(albumId: string): Promise<void> {
+  await api.del(`/albums/${albumId}`);
+  await queryClient.invalidateQueries({ queryKey: keys.albums });
+}
+
 export function useTrash(albumId: string) {
   const client = useQueryClient();
   const restore = async (photoId: string) => {
     try {
       await api.post(`/photos/${photoId}/restore`);
       await refreshAlbum(albumId);
-      await client.invalidateQueries({ queryKey: ['trash', albumId] });
+      await client.invalidateQueries({ queryKey: keys.trash(albumId) });
     } catch (error) {
       toast.error("La photo n'est pas revenue", { description: messageOf(error) });
     }
@@ -199,9 +231,9 @@ export function useTrash(albumId: string) {
         photos?.filter((photo) => photo.id !== photoId),
       );
       markCountsStale(albumId);
-      await client.invalidateQueries({ queryKey: ['trash', albumId] });
+      await client.invalidateQueries({ queryKey: keys.trash(albumId) });
       toast('Photo mise à la corbeille', {
-        description: 'Tu peux la restaurer pendant 30 jours.',
+        description: "Tu peux la restaurer pendant 30 jours, dans l'onglet Groupe.",
         action: { label: 'Annuler', onClick: () => void restore(photoId) },
       });
     },

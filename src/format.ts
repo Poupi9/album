@@ -18,6 +18,8 @@ export const formatClock = (ms: number): string => clock.format(ms);
 
 export const formatInstant = (ms: number): string => `${fullDate.format(ms)} à ${clock.format(ms)}`;
 
+export const formatNumber = (n: number): string => integer.format(n);
+
 /** Accorde le mot : « 1 photo », « 2 photos ». */
 export function count(n: number, singular: string, many = `${singular}s`): string {
   return `${integer.format(n)} ${plural.select(n) === 'one' ? singular : many}`;

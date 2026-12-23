@@ -1,0 +1,70 @@
+.group {
+  display: grid;
+  gap: 48px;
+  max-width: 640px;
+}
+
+.group section {
+  display: grid;
+  gap: 16px;
+  /* Un nom de fichier très long ne doit pas élargir la page. */
+  min-width: 0;
+}
+
+.members {
+  display: grid;
+  gap: 24px;
+}
+
+.members li {
+  display: grid;
+  gap: 6px;
+}
+
+.member-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.member-line strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.member-line strong .soft {
+  font-weight: 400;
+}
+
+.trash {
+  display: grid;
+}
+
+.trash li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.trash img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: var(--radius-photo);
+}
+
+.trash span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trash small {
+  display: block;
+  font-size: 14px;
+}

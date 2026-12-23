@@ -1,13 +1,16 @@
 import type { PhotoMeta } from '../../shared/types.ts';
 import { api } from '../api.ts';
-import { refreshAlbum } from '../data.ts';
+import { refreshAlbum, refreshPhotos } from '../data.ts';
 import { readExif } from './exif.ts';
 import { resolveDate } from './fileDate.ts';
 import { prepareInThread } from './imageThread.ts';
 import { UploadQueue } from './queue.ts';
 
-/** Chaque rafraîchissement relit tout l'album : on les espace. */
-const REFRESH_EVERY_MS = 30_000;
+/**
+ * Chaque rafraîchissement relit toutes les photos de l'album, et l'offre
+ * gratuite de la base limite les lectures par jour : on les espace.
+ */
+const REFRESH_EVERY_MS = 60_000;
 
 async function sha256(file: File): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
@@ -71,7 +74,7 @@ function createQueue(albumId: string): UploadQueue<FormData> {
     if (done > shown && (finished || Date.now() - lastRefresh > REFRESH_EVERY_MS)) {
       lastRefresh = Date.now();
       shown = done;
-      void refreshAlbum(albumId);
+      void (finished ? refreshAlbum : refreshPhotos)(albumId);
     }
     if (done < shown) shown = done;
   });

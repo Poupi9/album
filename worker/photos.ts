@@ -7,6 +7,8 @@ import { findMembership, requireMember } from './albums.ts';
 import { type App, fail, parse, type PhotoRow, readJson } from './http.ts';
 
 const PAGE_SIZE = 500;
+/** Une image ne change jamais : son adresse est tirée au hasard à l'envoi. */
+const FOREVER = 'public, max-age=31536000, immutable';
 const MAX_ALBUM_BYTES = 8 * 1024 * 1024;
 const MAX_THUMB_BYTES = 1024 * 1024;
 
@@ -98,12 +100,13 @@ export const albumPhotos = new Hono<App>()
       `SELECT p.id, p.uploader_id AS uploaderId, p.file_name AS fileName, p.taken_at AS takenAt,
          p.taken_at_source AS takenAtSource, p.sort_at AS sortAt, p.lat, p.lng, p.width, p.height,
          p.album_key AS albumKey, p.thumb_key AS thumbKey, p.phash,
-         (SELECT COUNT(*) FROM votes WHERE photo_id = p.id AND value = 1) AS likes,
-         (SELECT COUNT(*) FROM votes WHERE photo_id = p.id AND value = -1) AS dislikes,
+         COUNT(CASE WHEN v.value = 1 THEN 1 END) AS likes,
+         COUNT(CASE WHEN v.value = -1 THEN 1 END) AS dislikes,
          (SELECT COUNT(*) FROM comments WHERE photo_id = p.id) AS commentCount,
-         (SELECT value FROM votes WHERE photo_id = p.id AND user_id = ?) AS myVote
-       FROM photos p
+         MAX(CASE WHEN v.user_id = ? THEN v.value END) AS myVote
+       FROM photos p LEFT JOIN votes v ON v.photo_id = p.id
        WHERE p.album_id = ? AND p.deleted_at IS NULL AND (p.sort_at, p.id) > (?, ?)
+       GROUP BY p.sort_at, p.id
        ORDER BY p.sort_at, p.id LIMIT ?`,
     )
       .bind(c.get('user').id, c.get('album').id, sortAt, id, PAGE_SIZE + 1)
@@ -159,7 +162,7 @@ export const albumPhotos = new Hono<App>()
     ]);
     const id = crypto.randomUUID();
     const keys = [newImageKey(), newImageKey()] as const;
-    const httpMetadata = { contentType: 'image/jpeg' };
+    const httpMetadata = { contentType: 'image/jpeg', cacheControl: FOREVER };
     try {
       await Promise.all([
         c.env.PHOTOS.put(keys[0], albumImage, { httpMetadata }),
@@ -249,7 +252,7 @@ export const images = new Hono<App>().get('/:key', async (c) => {
   if (!object) fail(404, 'not_found', 'Image introuvable.');
   return c.body(object.body, 200, {
     'content-type': 'image/jpeg',
-    'cache-control': 'public, max-age=31536000, immutable',
+    'cache-control': FOREVER,
     'x-content-type-options': 'nosniff',
     etag: object.httpEtag,
   });

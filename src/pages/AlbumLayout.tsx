@@ -4,6 +4,7 @@ import { useAlbum } from '../data.ts';
 import { Failure, Loading } from '../ui/controls.tsx';
 import { UploadStatus } from '../upload/UploadPanel.tsx';
 import { Album } from './Album.tsx';
+import { Group } from './Group.tsx';
 import { Sort } from './Sort.tsx';
 
 const TABS = [
@@ -38,6 +39,7 @@ export function AlbumLayout({ id, page }: { id: string; page?: string }) {
       </header>
       {!page && <Album album={album.data} />}
       {page === 'trier' && <Sort album={album.data} />}
+      {page === 'groupe' && <Group albumId={id} />}
       <UploadStatus albumId={id} />
     </div>
   );

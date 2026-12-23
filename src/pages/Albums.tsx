@@ -46,9 +46,8 @@ export function Albums() {
   return (
     <main className="page">
       <header className="page-head">
-        <h1>Mes albums</h1>
-        <div className="row">
-          {albums.data.length > 0 && actions}
+        <div className="page-title">
+          <h1>Mes albums</h1>
           <button
             className="icon-button"
             aria-label="Se déconnecter"
@@ -58,6 +57,7 @@ export function Albums() {
             <LogOut size={20} />
           </button>
         </div>
+        {albums.data.length > 0 && actions}
       </header>
       {albums.data.length === 0 ? (
         <div className="empty">

@@ -50,6 +50,18 @@ describe('envoyer une photo', () => {
     expect((await papa.get(`/img/${'0'.repeat(32)}`)).status).toBe(404);
   });
 
+  test('les images gardent leur mise en cache quand R2 les sert sans passer par le Worker', async () => {
+    const { papa, album } = await trip();
+    await addPhoto(papa, album.id);
+    const { objects } = await env.PHOTOS.list();
+    for (const { key } of objects) {
+      expect((await env.PHOTOS.head(key))!.httpMetadata).toMatchObject({
+        contentType: 'image/jpeg',
+        cacheControl: expect.stringContaining('immutable'),
+      });
+    }
+  });
+
   test('la même photo renvoyée par la même personne ne crée pas de doublon', async () => {
     const { papa, lea, album } = await trip();
     const first = await addPhoto(papa, album.id, { contentHash: 'a'.repeat(64) });

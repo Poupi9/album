@@ -132,8 +132,8 @@ export function Dialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 16 }}>
-        <h2 style={{ margin: 0 }}>{title}</h2>
+      <div className="dialog-head">
+        <h2>{title}</h2>
         <button type="button" className="icon-button" onClick={onClose} aria-label="Fermer">
           <X size={20} />
         </button>

@@ -1,13 +1,22 @@
 import { ImagePlus, X } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { count } from '../format.ts';
+import { Dialog } from '../ui/controls.tsx';
 import { uploadQueue } from './uploader.ts';
 
-export function AddPhotos({ albumId, primary = false }: { albumId: string; primary?: boolean }) {
+function PickPhotos({
+  albumId,
+  primary,
+  onPicked,
+}: {
+  albumId: string;
+  primary: boolean;
+  onPicked?: () => void;
+}) {
   return (
     <label className={`button file-button ${primary ? 'primary' : ''}`}>
       <ImagePlus size={18} />
-      Ajouter des photos
+      {onPicked ? 'Choisir des photos' : 'Ajouter des photos'}
       <input
         type="file"
         multiple
@@ -16,9 +25,52 @@ export function AddPhotos({ albumId, primary = false }: { albumId: string; prima
           void uploadQueue(albumId).add([...(event.target.files ?? [])]);
           // Pour pouvoir choisir deux fois de suite les mêmes fichiers.
           event.target.value = '';
+          onPicked?.();
         }}
       />
     </label>
+  );
+}
+
+const ADVICE_KEY = 'conseil-envoi-vu';
+
+/** Au premier envoi, explique comment garder la date et le lieu des photos. */
+export function AddPhotos({ albumId, primary = false }: { albumId: string; primary?: boolean }) {
+  const [advised, setAdvised] = useState(() => localStorage.getItem(ADVICE_KEY) !== null);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {advised ? (
+        <PickPhotos albumId={albumId} primary={primary} />
+      ) : (
+        <button className={`button ${primary ? 'primary' : ''}`} onClick={() => setOpen(true)}>
+          <ImagePlus size={18} /> Ajouter des photos
+        </button>
+      )}
+      {open && (
+        <Dialog title="Avant de commencer" onClose={() => setOpen(false)}>
+          <div className="stack" style={{ gap: 16 }}>
+            <p>
+              Prends tes photos dans ta galerie plutôt que dans WhatsApp, qui efface leur date et
+              leur lieu.
+            </p>
+            <p>
+              Sur iPhone, touche « Options » dans la fenêtre de choix et laisse la position activée :
+              elle servira à former les chapitres de l'album.
+            </p>
+            <PickPhotos
+              albumId={albumId}
+              primary
+              onPicked={() => {
+                localStorage.setItem(ADVICE_KEY, '1');
+                setAdvised(true);
+                setOpen(false);
+              }}
+            />
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }
 

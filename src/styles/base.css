@@ -241,6 +241,11 @@ button:disabled {
   font-size: 16px;
 }
 
+.field input[type='date'],
+.field input[type='datetime-local'] {
+  padding-inline: 10px;
+}
+
 .field textarea,
 .comment-form textarea {
   resize: none;
@@ -330,6 +335,15 @@ button:disabled {
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 28px;
+}
+
+.page-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  white-space: nowrap;
 }
 
 .stack {
@@ -459,8 +473,17 @@ dialog {
   }
 }
 
-.dialog h2 {
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 16px;
+}
+
+.dialog-head h2 {
+  padding-top: 9px;
+  overflow-wrap: anywhere;
 }
 
 .dialog-actions {

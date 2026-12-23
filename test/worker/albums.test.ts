@@ -22,7 +22,6 @@ describe('créer un album', () => {
       memberCount: 1,
       photoCount: 0,
       seenCount: 0,
-      coverKey: null,
       inviteCode: expect.stringMatching(/^[A-HJKMNP-Z2-9]{8}$/),
       members: [{ id: papa.id, name: 'Papa', role: 'creator', photoCount: 0, seenCount: 0 }],
     });
