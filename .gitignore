@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.superpowers/
+.DS_Store
+._*
+*.tsbuildinfo
