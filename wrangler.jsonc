@@ -13,8 +13,8 @@
     {
       "binding": "DB",
       "database_name": "album",
-      // Remplacé par l'identifiant réel à la mise en ligne (voir docs/deploiement.md).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // La base en ligne. Cet identifiant n'est pas un secret.
+      "database_id": "8f1278cb-679c-4f27-8f50-d000dded8429",
       "migrations_dir": "migrations"
     }
   ],

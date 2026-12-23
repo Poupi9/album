@@ -2,6 +2,8 @@
 
 Le site a sa propre adresse, `album.geoffreyprevot.com`, à côté de `portfolio.geoffreyprevot.com` qui n'est pas touché. Toutes les commandes se lancent depuis le dossier `album`.
 
+**Déjà fait le 23 décembre 2026 :** R2 activé, base et stockage créés, site publié. Il reste l'étape 4 (le code d'inscription), puis les vérifications de l'étape 5. Les étapes 1 à 3 ne servent que pour repartir de zéro ou changer d'ordinateur.
+
 ## Avant de commencer
 
 1. **Active R2**, le stockage des photos : dans [Cloudflare](https://dash.cloudflare.com), **Storage & databases > R2 > Overview**, puis va au bout de la souscription. Cloudflare demande un moyen de paiement même pour l'offre gratuite. Tu n'es facturé que si tu dépasses les quantités gratuites (voir plus bas).
@@ -21,7 +23,7 @@ Une page s'ouvre dans ton navigateur : accepte.
 npx wrangler d1 create album --location weur
 ```
 
-Si la commande propose de modifier la configuration à ta place, réponds non. Elle affiche un `database_id` : copie-le dans `wrangler.jsonc`, à la place de `00000000-0000-0000-0000-000000000000`.
+Si la commande propose de modifier la configuration à ta place, réponds non. Elle affiche un `database_id` : copie-le dans `wrangler.jsonc`, à la place de celui qui s'y trouve.
 
 ```bash
 npx wrangler r2 bucket create album-photos --location weur
