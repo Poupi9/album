@@ -1,0 +1,218 @@
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import { z } from 'zod';
+import type { Photo, TrashedPhoto } from '../shared/types.ts';
+import { findMembership, requireMember } from './albums.ts';
+import { type App, fail, parse, type PhotoRow } from './http.ts';
+
+const PAGE_SIZE = 500;
+const MAX_ALBUM_BYTES = 8 * 1024 * 1024;
+const MAX_THUMB_BYTES = 1024 * 1024;
+
+const metaSchema = z.object({
+  fileName: z.string().min(1).max(300),
+  contentHash: z.string().regex(/^[0-9a-f]{64}$/),
+  phash: z.string().regex(/^[0-9a-f]{16}$/),
+  takenAt: z.number().int(),
+  takenAtSource: z.enum(['exif', 'filename', 'file']),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+  width: z.number().int().positive().max(20_000),
+  height: z.number().int().positive().max(20_000),
+});
+
+/** Les adresses d'images sont publiques : le nom doit être impossible à deviner. */
+const newImageKey = () =>
+  [...crypto.getRandomValues(new Uint8Array(16))]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+
+async function readJpeg(file: File | string | null, maxBytes: number): Promise<ArrayBuffer> {
+  if (!(file instanceof File)) fail(400, 'invalid', "L'image est absente de l'envoi.");
+  if (file.size > maxBytes) fail(413, 'too_large', 'Cette image est trop lourde.');
+  const bytes = await file.arrayBuffer();
+  const [a, b, c] = new Uint8Array(bytes, 0, Math.min(3, bytes.byteLength));
+  if (a !== 0xff || b !== 0xd8 || c !== 0xff) fail(400, 'not_jpeg', "Ce fichier n'est pas une photo JPEG.");
+  return bytes;
+}
+
+function parseMeta(value: File | string | null) {
+  try {
+    return parse(metaSchema, JSON.parse(String(value)));
+  } catch {
+    fail(400, 'invalid', 'Les informations de la photo sont incomplètes.');
+  }
+}
+
+function parseCursor(cursor: string | undefined): [number, string] {
+  if (!cursor) return [Number.MIN_SAFE_INTEGER, ''];
+  const match = /^(-?\d+)_([\w-]+)$/.exec(cursor);
+  if (!match) fail(400, 'invalid', 'Cette page de photos est introuvable.');
+  return [Number(match[1]), match[2]!];
+}
+
+function photoGuard(state: 'live' | 'deleted'): MiddlewareHandler<App> {
+  return async (c, next) => {
+    const photo = await c.env.DB.prepare('SELECT * FROM photos WHERE id = ?')
+      .bind(c.req.param('photoId') ?? '')
+      .first<PhotoRow>();
+    const album = photo && (await findMembership(c.env.DB, photo.album_id, c.get('user').id));
+    if (!photo || !album || (photo.deleted_at !== null) !== (state === 'deleted')) {
+      fail(404, 'not_found', "Cette photo n'existe plus, ou tu n'y as pas accès.");
+    }
+    c.set('photo', photo);
+    c.set('album', album);
+    c.set('role', album.role);
+    await next();
+  };
+}
+
+/** Photo visible et personne membre de son album, sinon 404. */
+export const requirePhoto = photoGuard('live');
+
+const requireUploader: MiddlewareHandler<App> = async (c, next) => {
+  if (c.get('photo').uploader_id !== c.get('user').id) {
+    fail(403, 'uploader_only', "Seule la personne qui a envoyé la photo peut faire ça.");
+  }
+  await next();
+};
+
+async function setDeletedAt(c: Context<App>, value: number | null): Promise<void> {
+  await c.env.DB.prepare('UPDATE photos SET deleted_at = ? WHERE id = ?')
+    .bind(value, c.get('photo').id)
+    .run();
+}
+
+/** Monté sous /api/albums/:albumId/photos */
+export const albumPhotos = new Hono<App>()
+  .use(requireMember)
+  .get('/', async (c) => {
+    const [sortAt, id] = parseCursor(c.req.query('cursor'));
+    const { results } = await c.env.DB.prepare(
+      `SELECT p.id, p.uploader_id AS uploaderId, p.file_name AS fileName, p.taken_at AS takenAt,
+         p.taken_at_source AS takenAtSource, p.sort_at AS sortAt, p.lat, p.lng, p.width, p.height,
+         p.album_key AS albumKey, p.thumb_key AS thumbKey, p.phash,
+         (SELECT COUNT(*) FROM votes WHERE photo_id = p.id AND value = 1) AS likes,
+         (SELECT COUNT(*) FROM votes WHERE photo_id = p.id AND value = -1) AS dislikes,
+         (SELECT COUNT(*) FROM comments WHERE photo_id = p.id) AS commentCount,
+         (SELECT value FROM votes WHERE photo_id = p.id AND user_id = ?) AS myVote
+       FROM photos p
+       WHERE p.album_id = ? AND p.deleted_at IS NULL AND (p.sort_at, p.id) > (?, ?)
+       ORDER BY p.sort_at, p.id LIMIT ?`,
+    )
+      .bind(c.get('user').id, c.get('album').id, sortAt, id, PAGE_SIZE + 1)
+      .all<Photo>();
+    const photos = results.slice(0, PAGE_SIZE);
+    const last = photos.at(-1);
+    const nextCursor = results.length > PAGE_SIZE && last ? `${last.sortAt}_${last.id}` : null;
+    return c.json({ photos, nextCursor });
+  })
+  .get('/hashes', async (c) => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT content_hash AS hash FROM photos
+       WHERE album_id = ? AND uploader_id = ? AND deleted_at IS NULL`,
+    )
+      .bind(c.get('album').id, c.get('user').id)
+      .all<{ hash: string }>();
+    return c.json({ hashes: results.map((row) => row.hash) });
+  })
+  .get('/trash', async (c) => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT id, file_name AS fileName, thumb_key AS thumbKey, deleted_at AS deletedAt FROM photos
+       WHERE album_id = ? AND uploader_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC`,
+    )
+      .bind(c.get('album').id, c.get('user').id)
+      .all<TrashedPhoto>();
+    return c.json({ photos: results });
+  })
+  .post('/', async (c) => {
+    const form = await c.req.formData().catch(() => null);
+    if (!form) fail(400, 'invalid', "L'envoi est incomplet.");
+    const meta = parseMeta(form.get('meta'));
+    const albumId = c.get('album').id;
+    const userId = c.get('user').id;
+
+    const findSame = () =>
+      c.env.DB.prepare(
+        `SELECT id, deleted_at FROM photos
+         WHERE album_id = ? AND uploader_id = ? AND content_hash = ?`,
+      )
+        .bind(albumId, userId, meta.contentHash)
+        .first<{ id: string; deleted_at: number | null }>();
+
+    const same = await findSame();
+    if (same) {
+      if (same.deleted_at === null) return c.json({ id: same.id, status: 'duplicate' });
+      await c.env.DB.prepare('UPDATE photos SET deleted_at = NULL WHERE id = ?').bind(same.id).run();
+      return c.json({ id: same.id, status: 'restored' });
+    }
+
+    const [albumImage, thumbImage] = await Promise.all([
+      readJpeg(form.get('album'), MAX_ALBUM_BYTES),
+      readJpeg(form.get('thumb'), MAX_THUMB_BYTES),
+    ]);
+    const id = crypto.randomUUID();
+    const keys = [newImageKey(), newImageKey()] as const;
+    const httpMetadata = { contentType: 'image/jpeg' };
+    try {
+      await Promise.all([
+        c.env.PHOTOS.put(keys[0], albumImage, { httpMetadata }),
+        c.env.PHOTOS.put(keys[1], thumbImage, { httpMetadata }),
+      ]);
+      const inserted = await c.env.DB.prepare(
+        `INSERT INTO photos (id, album_id, uploader_id, file_name, content_hash, phash, taken_at,
+           taken_at_source, sort_at, lat, lng, width, height, album_key, thumb_key, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+      )
+        .bind(
+          id,
+          albumId,
+          userId,
+          meta.fileName,
+          meta.contentHash,
+          meta.phash,
+          meta.takenAt,
+          meta.takenAtSource,
+          meta.takenAt,
+          meta.lat ?? null,
+          meta.lng ?? null,
+          meta.width,
+          meta.height,
+          keys[0],
+          keys[1],
+          Date.now(),
+        )
+        .run();
+      if (inserted.meta.changes === 0) {
+        // Le même fichier est arrivé deux fois en même temps.
+        await c.env.PHOTOS.delete([...keys]);
+        return c.json({ id: (await findSame())!.id, status: 'duplicate' });
+      }
+    } catch (error) {
+      await c.env.PHOTOS.delete([...keys]);
+      throw error;
+    }
+    return c.json({ id, status: 'created' }, 201);
+  });
+
+/** Monté sous /api/photos */
+export const photos = new Hono<App>()
+  .delete('/:photoId', requirePhoto, requireUploader, async (c) => {
+    await setDeletedAt(c, Date.now());
+    return c.json({ ok: true });
+  })
+  .post('/:photoId/restore', photoGuard('deleted'), requireUploader, async (c) => {
+    await setDeletedAt(c, null);
+    return c.json({ ok: true });
+  });
+
+/** Monté sous /img. Sert les images tant qu'aucun domaine public R2 n'est relié. */
+export const images = new Hono<App>().get('/:key', async (c) => {
+  const object = await c.env.PHOTOS.get(c.req.param('key'));
+  if (!object) fail(404, 'not_found', 'Image introuvable.');
+  return c.body(object.body, 200, {
+    'content-type': 'image/jpeg',
+    'cache-control': 'public, max-age=31536000, immutable',
+    'x-content-type-options': 'nosniff',
+    etag: object.httpEtag,
+  });
+});

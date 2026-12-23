@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { INVITE_ALPHABET, INVITE_LENGTH, normalizeInviteCode } from '../shared/invite.ts';
 import { type AlbumDetail, type AlbumSummary, type Member, type Role, THEMES } from '../shared/types.ts';
 import { assertNotBlocked, recordFailure } from './attempts.ts';
-import { requireUser } from './auth.ts';
 import { type AlbumRow, type App, fail, readJson } from './http.ts';
 import { hashPassword, verifyPassword } from './password.ts';
 
@@ -101,8 +100,8 @@ const requireCreator: MiddlewareHandler<App> = async (c, next) => {
   await next();
 };
 
+/** Monté sous /api/albums, derrière requireUser. */
 export const albums = new Hono<App>()
-  .use(requireUser)
   .get('/', async (c) => {
     const { results } = await c.env.DB.prepare(
       `${SUMMARY_SQL} ORDER BY COALESCE(a.start_date, '') DESC, a.created_at DESC`,

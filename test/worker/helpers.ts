@@ -1,4 +1,5 @@
 import { exports } from 'cloudflare:workers';
+import type { Photo, PhotoMeta } from '../../shared/types.ts';
 
 export interface Reply<T = any> {
   status: number;
@@ -70,3 +71,48 @@ export async function createAlbum(creator: Client): Promise<{ id: string; invite
 
 export const joinAlbum = (client: Client, album: { inviteCode: string }) =>
   client.post('/api/albums/join', { code: album.inviteCode, password: ALBUM_PASSWORD });
+
+/** Papa et Léa, dans un même album. */
+export async function trip() {
+  const [papa, lea] = [await signUp('Papa'), await signUp('Lea')];
+  const album = await createAlbum(papa);
+  await joinAlbum(lea, album);
+  return { papa, lea, album };
+}
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 0xff, 0xd9]);
+
+export function photoForm(
+  meta: Partial<PhotoMeta> = {},
+  image = new Blob([JPEG], { type: 'image/jpeg' }),
+): FormData {
+  const form = new FormData();
+  const full: PhotoMeta = {
+    fileName: 'photo.jpg',
+    contentHash: crypto.randomUUID().replaceAll('-', '').repeat(2),
+    phash: '0123456789abcdef',
+    takenAt: Date.UTC(2026, 6, 15, 14, 30),
+    takenAtSource: 'exif',
+    width: 2500,
+    height: 1875,
+    ...meta,
+  };
+  form.set('meta', JSON.stringify(full));
+  form.set('album', image, 'album.jpg');
+  form.set('thumb', image, 'thumb.jpg');
+  return form;
+}
+
+export async function addPhoto(
+  client: Client,
+  albumId: string,
+  meta: Partial<PhotoMeta> = {},
+): Promise<string> {
+  const res = await client.post(`/api/albums/${albumId}/photos`, photoForm(meta));
+  if (res.status !== 201) throw new Error(`envoi impossible : ${JSON.stringify(res.body)}`);
+  return res.body.id;
+}
+
+export async function listPhotos(client: Client, albumId: string): Promise<Photo[]> {
+  return (await client.get(`/api/albums/${albumId}/photos`)).body.photos;
+}

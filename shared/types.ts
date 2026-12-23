@@ -35,3 +35,50 @@ export interface AlbumDetail extends AlbumSummary {
   inviteCode: string;
   members: Member[];
 }
+
+export type DateSource = 'exif' | 'filename' | 'file' | 'manual';
+export type Vote = -1 | 0 | 1;
+
+/** Ce que le navigateur envoie avec les deux images. */
+export interface PhotoMeta {
+  fileName: string;
+  /** SHA-256 du fichier d'origine : reconnaît un envoi déjà fait. */
+  contentHash: string;
+  /** Empreinte visuelle : reconnaît les quasi-doublons. */
+  phash: string;
+  takenAt: number;
+  takenAtSource: Exclude<DateSource, 'manual'>;
+  lat?: number;
+  lng?: number;
+  width: number;
+  height: number;
+}
+
+export interface Photo {
+  id: string;
+  uploaderId: string;
+  fileName: string;
+  /** Heure locale de la prise de vue, écrite comme si elle était en UTC. */
+  takenAt: number;
+  takenAtSource: DateSource;
+  sortAt: number;
+  lat: number | null;
+  lng: number | null;
+  width: number;
+  height: number;
+  albumKey: string;
+  thumbKey: string;
+  phash: string;
+  likes: number;
+  dislikes: number;
+  commentCount: number;
+  /** null : la personne connectée n'a pas encore vu cette photo. */
+  myVote: Vote | null;
+}
+
+export interface TrashedPhoto {
+  id: string;
+  fileName: string;
+  thumbKey: string;
+  deletedAt: number;
+}

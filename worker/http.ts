@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
-import type { Role, Theme, User } from '../shared/types.ts';
+import type { DateSource, Role, Theme, User } from '../shared/types.ts';
 
 export interface Env {
   DB: D1Database;
@@ -24,6 +24,18 @@ export interface AlbumRow {
   created_at: number;
 }
 
+export interface PhotoRow {
+  id: string;
+  album_id: string;
+  uploader_id: string;
+  taken_at: number;
+  taken_at_source: DateSource;
+  sort_at: number;
+  album_key: string;
+  thumb_key: string;
+  deleted_at: number | null;
+}
+
 export interface App {
   Bindings: Env;
   Variables: {
@@ -32,6 +44,8 @@ export interface App {
     /** Posés par requireMember et requirePhoto. */
     album: AlbumRow;
     role: Role;
+    /** Posé par requirePhoto. */
+    photo: PhotoRow;
   };
 }
 
