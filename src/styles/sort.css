@@ -1,0 +1,150 @@
+.sort {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: calc(100dvh - 53px - env(safe-area-inset-top, 0px));
+  padding: 16px var(--gutter) calc(20px + env(safe-area-inset-bottom, 0px));
+  overflow: clip;
+}
+
+/* Balayer vers le bas ne doit pas recharger la page. */
+html:has(.sort) {
+  overscroll-behavior: none;
+}
+
+.sort-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 640px);
+  margin: 0 auto;
+}
+
+.deck {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+}
+
+.card {
+  position: absolute;
+  inset: 0;
+  width: min(100cqw, calc(100cqh * var(--ratio)));
+  aspect-ratio: var(--ratio);
+  margin: auto;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--sunken);
+  cursor: grab;
+}
+
+.card:active {
+  cursor: grabbing;
+}
+
+.card img {
+  width: 100%;
+  height: 100%;
+  background: center / cover no-repeat;
+}
+
+.card-label {
+  position: absolute;
+  top: 16px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.72);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.card-label.like {
+  left: 16px;
+}
+
+.card-label.dislike {
+  right: 16px;
+}
+
+.card-label.neutral {
+  left: 50%;
+  translate: -50%;
+}
+
+.sort-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 3vw, 18px);
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  transition:
+    transform var(--press) var(--ease-out),
+    background-color var(--press) ease,
+    opacity var(--press) ease;
+}
+
+.round.big {
+  width: 64px;
+  height: 64px;
+}
+
+.round.like {
+  color: var(--love);
+}
+
+.round:disabled {
+  opacity: 0.35;
+}
+
+.round:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.sort-keys {
+  display: none;
+  max-width: none;
+  text-align: center;
+}
+
+.sort-done {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .round:hover:not(:disabled) {
+    background: var(--sunken);
+  }
+  .sort-keys {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .round {
+    transition-property: background-color, opacity;
+  }
+  .round:active:not(:disabled) {
+    transform: none;
+    opacity: 0.7;
+  }
+}

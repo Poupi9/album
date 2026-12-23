@@ -245,7 +245,7 @@ export function Viewer({
         </>
       )}
       {/* Une fenêtre modale passe au-dessus de tout : les messages doivent être dedans. */}
-      <Toaster position="bottom-center" theme="system" />
+      <Toaster position="top-center" theme="system" />
     </dialog>
   );
 }

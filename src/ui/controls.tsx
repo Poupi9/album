@@ -113,6 +113,8 @@ export function Dialog({
   useEffect(() => {
     const dialog = ref.current!;
     if (!dialog.open) dialog.showModal();
+    // Sinon le navigateur choisit le bouton « Fermer ».
+    dialog.querySelector<HTMLElement>('input, textarea')?.focus();
     return () => dialog.close();
   }, []);
   return (

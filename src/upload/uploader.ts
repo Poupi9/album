@@ -6,7 +6,8 @@ import { resolveDate } from './fileDate.ts';
 import { prepareInThread } from './imageThread.ts';
 import { UploadQueue } from './queue.ts';
 
-const REFRESH_EVERY_MS = 5000;
+/** Chaque rafraîchissement relit tout l'album : on les espace. */
+const REFRESH_EVERY_MS = 30_000;
 
 async function sha256(file: File): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());

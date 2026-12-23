@@ -92,6 +92,7 @@ export const useAlbum = (id: string) =>
 export const usePhotos = (albumId: string) =>
   useQuery({
     queryKey: keys.photos(albumId),
+    staleTime: 2 * 60_000,
     queryFn: async () => {
       const all: Photo[] = [];
       let cursor: string | null = '';
@@ -114,9 +115,14 @@ export async function refreshAlbum(albumId: string): Promise<void> {
   ]);
 }
 
-function refreshCounts(albumId: string): void {
-  void queryClient.invalidateQueries({ queryKey: keys.album(albumId) });
-  void queryClient.invalidateQueries({ queryKey: keys.albums });
+/**
+ * Les compteurs seront relus à la prochaine visite, pas tout de suite : les
+ * recalculer à chaque vote relirait toutes les photos de l'album, et l'offre
+ * gratuite de la base limite les lectures par jour.
+ */
+function markCountsStale(albumId: string): void {
+  void queryClient.invalidateQueries({ queryKey: keys.album(albumId), refetchType: 'none' });
+  void queryClient.invalidateQueries({ queryKey: keys.albums, refetchType: 'none' });
 }
 
 export function useVote(albumId: string, onLost?: (photoId: string) => void) {
@@ -143,7 +149,7 @@ export function useVote(albumId: string, onLost?: (photoId: string) => void) {
       onLost?.(photoId);
       toast.error("Ton choix n'a pas été enregistré", { id: 'vote', description: messageOf(error) });
     },
-    onSuccess: () => refreshCounts(albumId),
+    onSuccess: () => markCountsStale(albumId),
   });
 }
 
@@ -192,7 +198,7 @@ export function useTrash(albumId: string) {
       client.setQueryData<Photo[]>(keys.photos(albumId), (photos) =>
         photos?.filter((photo) => photo.id !== photoId),
       );
-      refreshCounts(albumId);
+      markCountsStale(albumId);
       await client.invalidateQueries({ queryKey: ['trash', albumId] });
       toast('Photo mise à la corbeille', {
         description: 'Tu peux la restaurer pendant 30 jours.',
