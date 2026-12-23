@@ -1,0 +1,38 @@
+import { ChevronLeft } from 'lucide-react';
+import { Link } from 'wouter';
+import { useAlbum } from '../data.ts';
+import { Failure, Loading } from '../ui/controls.tsx';
+
+const TABS = [
+  { page: undefined, label: 'Photos' },
+  { page: 'trier', label: 'Trier' },
+  { page: 'groupe', label: 'Groupe' },
+];
+
+export function AlbumLayout({ id, page }: { id: string; page?: string }) {
+  const album = useAlbum(id);
+  if (album.isPending) return <Loading />;
+  if (album.isError) return <Failure error={album.error} retry={() => void album.refetch()} />;
+
+  return (
+    <div data-theme={album.data.theme}>
+      <header className="album-bar">
+        <Link href="/" className="icon-button" aria-label="Mes albums">
+          <ChevronLeft size={22} />
+        </Link>
+        <strong>{album.data.title}</strong>
+        <nav>
+          {TABS.map((tab) => (
+            <Link
+              key={tab.label}
+              href={`/albums/${id}${tab.page ? `/${tab.page}` : ''}`}
+              aria-current={tab.page === page ? 'page' : undefined}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+      </header>
+    </div>
+  );
+}

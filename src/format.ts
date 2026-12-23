@@ -1,0 +1,24 @@
+const inUtc = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('fr-FR', { ...options, timeZone: 'UTC' });
+
+const longDate = inUtc({ day: 'numeric', month: 'long', year: 'numeric' });
+const fullDate = inUtc({ dateStyle: 'full' });
+const clock = inUtc({ hour: '2-digit', minute: '2-digit' });
+const integer = new Intl.NumberFormat('fr-FR');
+const plural = new Intl.PluralRules('fr-FR');
+
+/** « 12 – 20 juillet 2026 ». Une seule date si le voyage n'a pas de fin. */
+export function formatDateRange(start: string | null, end: string | null): string {
+  const from = start ?? end;
+  if (!from) return '';
+  return longDate.formatRange(new Date(from), new Date(end ?? from));
+}
+
+export const formatClock = (ms: number): string => clock.format(ms);
+
+export const formatInstant = (ms: number): string => `${fullDate.format(ms)} à ${clock.format(ms)}`;
+
+/** Accorde le mot : « 1 photo », « 2 photos ». */
+export function count(n: number, singular: string, many = `${singular}s`): string {
+  return `${integer.format(n)} ${plural.select(n) === 'one' ? singular : many}`;
+}

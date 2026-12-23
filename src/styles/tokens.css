@@ -1,0 +1,47 @@
+:root {
+  color-scheme: light dark;
+
+  /* Gris neutres : ce sont les photos qui portent la couleur. */
+  --page: light-dark(#fbfbfb, #141516);
+  --surface: light-dark(#ffffff, #1c1e20);
+  --sunken: light-dark(#f0f1f2, #26282b);
+  --ink: light-dark(#17191b, #f1f2f3);
+  --ink-soft: light-dark(#5c6268, #a3a9b0);
+  --line: light-dark(#e2e4e6, #303337);
+  --danger: light-dark(#b3261e, #ff8a80);
+  --love: light-dark(#c8304a, #ff7d92);
+
+  /* Une seule couleur d'accent, donnée par le thème de l'album. */
+  --accent: light-dark(#17191b, #f1f2f3);
+  --on-accent: light-dark(#ffffff, #141516);
+
+  --font: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --radius: 10px;
+  --radius-photo: 3px;
+  --gutter: clamp(16px, 4vw, 40px);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --press: 140ms;
+  --quick: 180ms;
+  --dialog: 240ms;
+}
+
+[data-theme='montagne'] {
+  --accent: light-dark(#2f4a63, #a9c4de);
+}
+[data-theme='mer'] {
+  --accent: light-dark(#0b5e6b, #83cfda);
+}
+[data-theme='ville'] {
+  --accent: light-dark(#4a4458, #c6bedb);
+}
+[data-theme='campagne'] {
+  --accent: light-dark(#3d5a34, #afd0a2);
+}
+[data-theme='neige'] {
+  --accent: light-dark(#3a5a8c, #b2caf0);
+}
+[data-theme='desert'] {
+  --accent: light-dark(#8a4b22, #e8b48f);
+}

@@ -116,4 +116,4 @@ export const auth = new Hono<App>()
     deleteCookie(c, COOKIE, { path: '/' });
     return c.json({ ok: true });
   })
-  .get('/me', requireUser, (c) => c.json({ user: c.get('user') }));
+  .get('/me', requireUser, (c) => c.json({ user: c.get('user'), imageBaseUrl: c.env.IMAGE_BASE_URL }));

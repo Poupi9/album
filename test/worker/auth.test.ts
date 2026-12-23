@@ -36,7 +36,10 @@ describe('inscription', () => {
     expect(res.headers.get('set-cookie')).toMatch(/SameSite=Lax/i);
     expect(JSON.stringify(res.body)).not.toContain('pbkdf2');
     const me = await client.get('/api/auth/me');
-    expect(me.body).toEqual({ user: { id: expect.any(String), email: 'papa@exemple.fr', name: 'Papa' } });
+    expect(me.body).toEqual({
+      user: { id: expect.any(String), email: 'papa@exemple.fr', name: 'Papa' },
+      imageBaseUrl: '/img',
+    });
   });
 
   test('refuse un e-mail déjà pris, même avec une autre casse', async () => {
