@@ -133,8 +133,11 @@ describe('UploadQueue', () => {
   test("un ajout fait juste quand l'envoi se termine n'est pas oublié", async () => {
     const { queue, sent } = setup();
     let late: Promise<void> | undefined;
+    let asked = false;
     queue.subscribe(() => {
-      if (!queue.state.active && queue.state.done === 1) late ??= queue.add([photo('tardive.jpg')]);
+      if (asked || queue.state.active || queue.state.done !== 1) return;
+      asked = true;
+      late = queue.add([photo('tardive.jpg')]);
     });
     await queue.add([photo('a.jpg')]);
     await late;
