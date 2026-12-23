@@ -1,6 +1,6 @@
 import { CalendarClock, Heart, MessageCircle } from 'lucide-react';
 import { type CSSProperties, memo, useMemo, useRef, useState } from 'react';
-import { formatDay, groupByDay } from '../../shared/days.ts';
+import { formatDay, groupByDay, withNoteDays } from '../../shared/days.ts';
 import type { Comment, Photo } from '../../shared/types.ts';
 import { photoUrl } from '../data.ts';
 import { count, formatInstant } from '../format.ts';
@@ -47,7 +47,9 @@ function DaySection({
     <section className="day" data-day={day}>
       <header>
         <h2>{formatDay(day)}</h2>
-        <span className="soft small numbers">{count(photos.length, 'photo')}</span>
+        <span className="soft small numbers">
+          {photos.length > 0 && count(photos.length, 'photo')}
+        </span>
         <button className="button plain small" aria-expanded={writing} onClick={() => setWriting(!writing)}>
           {writing ? 'Fermer' : 'Ajouter un souvenir'}
         </button>
@@ -91,12 +93,15 @@ export const Timeline = memo(function Timeline({
 }) {
   const root = useRef<HTMLDivElement>(null);
   useReorder(root, { enabled: movable, onDrop });
-  const days = useMemo(() => groupByDay(photos), [photos]);
   const notesByDay = useMemo(() => {
     const byDay = new Map<string | null, Comment[]>();
     for (const note of notes) byDay.set(note.day, [...(byDay.get(note.day) ?? []), note]);
     return byDay;
   }, [notes]);
+  const days = useMemo(
+    () => withNoteDays(groupByDay(photos), notes.flatMap(({ day }) => day ?? [])),
+    [photos, notes],
+  );
   return (
     <div ref={root}>
       {days.map(({ day, photos: dayPhotos }) => (

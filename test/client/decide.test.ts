@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { decide } from '../../src/sort/decide.ts';
+import { decide, voteForKey } from '../../src/sort/decide.ts';
 
 const swipe = (gesture: Partial<Parameters<typeof decide>[0]>) =>
   decide({ dx: 0, dy: 0, vx: 0, vy: 0, width: 400, height: 800, ...gesture });
@@ -41,4 +41,12 @@ describe('decide', () => {
     expect(swipe({ dx: 220, dy: 210 })).toBe(1);
     expect(swipe({ dx: 150, dy: 260 })).toBe(0);
   });
+});
+
+test('au clavier, une touche gardée enfoncée ne vote qu’une fois', () => {
+  expect(voteForKey({ key: 'ArrowRight', repeat: false })).toBe(1);
+  expect(voteForKey({ key: 'ArrowLeft', repeat: false })).toBe(-1);
+  expect(voteForKey({ key: 'ArrowDown', repeat: false })).toBe(0);
+  expect(voteForKey({ key: 'ArrowRight', repeat: true })).toBeNull();
+  expect(voteForKey({ key: 'a', repeat: false })).toBeNull();
 });

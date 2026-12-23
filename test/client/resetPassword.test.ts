@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { buildResetSql, temporaryPassword } from '../../scripts/reset-password.mjs';
+import { buildResetSql, newPassword } from '../../scripts/reset-password.mjs';
 import { hashPassword, verifyPassword } from '../../worker/password.ts';
 
 test("le SQL vise le bon compte, ferme ses sessions et lève le blocage d'essais", () => {
@@ -14,10 +14,10 @@ test("une apostrophe dans l'e-mail ne casse pas la requête", () => {
   expect(buildResetSql("x'; DROP TABLE users; --@a.fr", 'h')).toContain("'x''; drop table users; --@a.fr'");
 });
 
-test('le mot de passe provisoire est lisible, différent à chaque fois et accepté par le site', async () => {
-  const password = temporaryPassword();
+test('le nouveau mot de passe est lisible, différent à chaque fois et accepté par le site', async () => {
+  const password = newPassword();
   expect(password).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
   expect(password).not.toMatch(/[lo01i]/);
-  expect(temporaryPassword()).not.toBe(password);
+  expect(newPassword()).not.toBe(password);
   expect(await verifyPassword(password, await hashPassword(password))).toBe(true);
 });

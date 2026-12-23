@@ -16,7 +16,7 @@ const TABS = [
 export function AlbumLayout({ id, page }: { id: string; page?: string }) {
   const album = useAlbum(id);
   if (album.isPending) return <Loading />;
-  if (album.isError) return <Failure error={album.error} retry={() => void album.refetch()} />;
+  if (album.isLoadingError) return <Failure error={album.error} retry={() => void album.refetch()} />;
 
   return (
     <div data-theme={album.data.theme}>

@@ -1,6 +1,7 @@
 import type { PhotoMeta } from '../../shared/types.ts';
 import { api } from '../api.ts';
 import { refreshAlbum, refreshPhotos } from '../data.ts';
+import { guardLeaving } from '../leaveGuard.ts';
 import { readExif } from './exif.ts';
 import { resolveDate } from './fileDate.ts';
 import { prepareInThread } from './imageThread.ts';
@@ -71,6 +72,7 @@ function createQueue(albumId: string): UploadQueue<FormData> {
     if (!active && wasActive) sleep?.();
     const finished = wasActive && !active;
     wasActive = active;
+    guardLeaving(`envoi-${albumId}`, active);
     if (done > shown && (finished || Date.now() - lastRefresh > REFRESH_EVERY_MS)) {
       lastRefresh = Date.now();
       shown = done;

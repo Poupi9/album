@@ -3,7 +3,7 @@ import { dhash, distance } from '../../src/upload/dhash.ts';
 import { readExif } from '../../src/upload/exif.ts';
 import { resolveDate } from '../../src/upload/fileDate.ts';
 import { fitWithin, isPhoto } from '../../src/upload/image.ts';
-import { jpegWithExif } from './exifFixture.ts';
+import { heicWithExif, jpegWithExif } from './exifFixture.ts';
 
 const july15 = (hour: number, minute = 0, second = 0, ms = 0) =>
   Date.UTC(2026, 6, 15, hour, minute, second, ms);
@@ -68,6 +68,26 @@ describe('readExif', () => {
       gps: { lat: [0, 0, 0], latRef: 'N', lng: [0, 0, 0], lngRef: 'E' },
     });
     expect(await readExif(bytes)).toEqual({});
+  });
+
+  test.each([
+    ['iPhone jusqu’à iOS 18', ['mif1', 'MiHB', 'MiHE', 'MiPr', 'miaf', 'heic', 'tmap']],
+    ['iPhone récent, en-tête de 52 octets', ['mif1', 'MiHB', 'MiHA', 'heix', 'MiHE', 'MiPr', 'miaf', 'heic', 'tmap']],
+  ])('lit date et position d’un HEIC : %s', async (_, brands) => {
+    const bytes = heicWithExif(
+      {
+        dateTimeOriginal: '2026:07:15 14:30:22',
+        gps: { lat: [46, 24, 36], latRef: 'N', lng: [11, 50, 24], lngRef: 'E' },
+      },
+      brands,
+    );
+    const before = new Uint8Array(bytes.slice(0));
+    const { takenAt, lat, lng } = await readExif(bytes);
+    expect(takenAt).toBe(july15(14, 30, 22));
+    expect(lat).toBeCloseTo(46.41);
+    expect(lng).toBeCloseTo(11.84);
+    // Le fichier est relu ensuite pour l'image : il ne doit pas avoir changé.
+    expect(new Uint8Array(bytes)).toEqual(before);
   });
 
   test('ne plante ni sans EXIF ni sur un fichier illisible', async () => {

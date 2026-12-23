@@ -6,6 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import type { Slot } from '../shared/order.ts';
 import type {
@@ -18,7 +19,9 @@ import type {
   Vote,
 } from '../shared/types.ts';
 import { api, ApiError } from './api.ts';
+import { guardLeaving } from './leaveGuard.ts';
 import { applyMove, applyVote } from './photoCache.ts';
+import { VoteOutbox } from './votes.ts';
 
 const canRetry = (failures: number, error: Error) =>
   error instanceof ApiError && error.retryable && failures < 2;
@@ -102,6 +105,8 @@ export const usePhotos = (albumId: string) =>
   useQuery({
     queryKey: keys.photos(albumId),
     queryFn: async () => {
+      const { outbox } = albumVotes(albumId);
+      const since = outbox.now;
       const all: Photo[] = [];
       let cursor: string | null = '';
       while (cursor !== null) {
@@ -111,7 +116,7 @@ export const usePhotos = (albumId: string) =>
         all.push(...page.photos);
         cursor = page.nextCursor;
       }
-      return all;
+      return outbox.apply(all, since);
     },
   });
 
@@ -139,32 +144,82 @@ function markCountsStale(albumId: string): void {
   void queryClient.invalidateQueries({ queryKey: keys.albums, refetchType: 'none' });
 }
 
-export function useVote(albumId: string, onLost?: (photoId: string) => void) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ photoId, value }: { photoId: string; value: Vote | null }) =>
-      api.put(`/photos/${photoId}/vote`, { value }),
-    // Les votes sur une même photo partent dans l'ordre où ils ont été faits.
-    scope: { id: `votes-${albumId}` },
-    onMutate: async ({ photoId, value }) => {
-      await client.cancelQueries({ queryKey: keys.photos(albumId) });
-      const before = client
-        .getQueryData<Photo[]>(keys.photos(albumId))
-        ?.find((photo) => photo.id === photoId)?.myVote;
-      client.setQueryData<Photo[]>(keys.photos(albumId), (photos) =>
-        photos && applyVote(photos, photoId, value),
-      );
-      return { before: before ?? null };
-    },
-    onError: (error, { photoId }, context) => {
-      client.setQueryData<Photo[]>(keys.photos(albumId), (photos) =>
-        photos && applyVote(photos, photoId, context?.before ?? null),
-      );
-      onLost?.(photoId);
-      toast.error("Ton choix n'a pas été enregistré", { id: 'vote', description: messageOf(error) });
-    },
-    onSuccess: () => markCountsStale(albumId),
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function sendVote(photoId: string, value: Vote | null): Promise<void> {
+  for (let failures = 0; ; failures++) {
+    try {
+      await api.put(`/photos/${photoId}/vote`, { value });
+      return;
+    } catch (error) {
+      if (!canRetry(failures, error as Error)) throw error;
+      await wait(600);
+    }
+  }
+}
+
+interface AlbumVotes {
+  outbox: VoteOutbox;
+  /** Prévenus quand un choix n'a pas pu être enregistré. */
+  lostListeners: Set<(photoId: string) => void>;
+}
+
+const votesByAlbum = new Map<string, AlbumVotes>();
+
+function albumVotes(albumId: string): AlbumVotes {
+  const known = votesByAlbum.get(albumId);
+  if (known) return known;
+  const change = (update: (photos: Photo[]) => Photo[]) =>
+    queryClient.setQueryData<Photo[]>(keys.photos(albumId), (photos) => photos && update(photos));
+  const lostListeners = new Set<(photoId: string) => void>();
+  const outbox = new VoteOutbox(sendVote, (photoId, saved, error) => {
+    onError(error as Error);
+    if (error instanceof ApiError && error.status === 404) {
+      // Supprimée par la personne qui l'a envoyée : elle n'a plus à être triée.
+      change((photos) => photos.filter((photo) => photo.id !== photoId));
+      toast("Cette photo vient d'être supprimée", { id: 'vote' });
+      return;
+    }
+    change((photos) => applyVote(photos, photoId, saved));
+    lostListeners.forEach((listener) => listener(photoId));
+    toast.error("Ton choix n'a pas été enregistré", { id: 'vote', description: messageOf(error) });
   });
+  outbox.subscribe(() => {
+    guardLeaving(`votes-${albumId}`, outbox.pending > 0);
+    if (outbox.pending === 0) markCountsStale(albumId);
+  });
+  const created = { outbox, lostListeners };
+  votesByAlbum.set(albumId, created);
+  return created;
+}
+
+/** Donne une fonction pour voter. `onLost` : le choix n'a pas pu être enregistré. */
+export function useVote(albumId: string, onLost?: (photoId: string) => void) {
+  const latest = useRef(onLost);
+  latest.current = onLost;
+  useEffect(() => {
+    const { lostListeners } = albumVotes(albumId);
+    const listener = (photoId: string) => latest.current?.(photoId);
+    lostListeners.add(listener);
+    return () => void lostListeners.delete(listener);
+  }, [albumId]);
+  return useCallback(
+    (photoId: string, value: Vote | null) => {
+      const photos = queryClient.getQueryData<Photo[]>(keys.photos(albumId));
+      const shown = photos?.find((photo) => photo.id === photoId)?.myVote ?? null;
+      albumVotes(albumId).outbox.set(photoId, value, shown);
+      queryClient.setQueryData<Photo[]>(keys.photos(albumId), (list) =>
+        list && applyVote(list, photoId, value),
+      );
+    },
+    [albumId],
+  );
+}
+
+/** Nombre de choix pas encore enregistrés. */
+export function usePendingVotes(albumId: string): number {
+  const { outbox } = albumVotes(albumId);
+  return useSyncExternalStore(outbox.subscribe, () => outbox.pending);
 }
 
 export type Move = { photoId: string } & (

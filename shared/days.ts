@@ -23,6 +23,19 @@ export function groupByDay<T extends { sortAt: number }>(photos: T[]): { day: st
   return groups;
 }
 
+/** Ajoute les journées qui n'ont plus de photo mais où quelqu'un a écrit un souvenir. */
+export function withNoteDays<T>(
+  days: { day: string; photos: T[] }[],
+  noteDays: Iterable<string>,
+): { day: string; photos: T[] }[] {
+  const missing = new Set(noteDays);
+  for (const { day } of days) missing.delete(day);
+  if (missing.size === 0) return days;
+  return [...days, ...[...missing].map((day) => ({ day, photos: [] }))].sort((a, b) =>
+    a.day < b.day ? -1 : 1,
+  );
+}
+
 const dayFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', timeZone: 'UTC' });
 
 export const formatDay = (day: string): string => dayFormat.format(dayBounds(day)[0]);

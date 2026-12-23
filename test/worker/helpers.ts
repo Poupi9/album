@@ -12,6 +12,8 @@ export class Client {
   cookie = '';
   id = '';
 
+  constructor(private readonly origin = 'http://album.test') {}
+
   async send(method: string, path: string, body?: unknown): Promise<Reply> {
     const headers = new Headers();
     if (this.cookie) headers.set('cookie', this.cookie);
@@ -22,7 +24,7 @@ export class Client {
       payload = JSON.stringify(body);
     }
     const res = await exports.default.fetch(
-      new Request(`http://album.test${path}`, { method, headers, body: payload }),
+      new Request(`${this.origin}${path}`, { method, headers, body: payload }),
     );
     const setCookie = res.headers.get('set-cookie');
     if (setCookie) this.cookie = setCookie.split(';')[0]!;

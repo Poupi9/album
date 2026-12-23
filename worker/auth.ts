@@ -1,6 +1,7 @@
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
+import { isLocalHost } from '../shared/host.ts';
 import { normalizeInviteCode } from '../shared/invite.ts';
 import type { User } from '../shared/types.ts';
 import { assertNotBlocked, recordFailure } from './attempts.ts';
@@ -46,15 +47,23 @@ async function openSession(c: Context<App>, userId: string): Promise<void> {
   });
 }
 
-/** Le site est public : sans ce filtre, n'importe qui pourrait remplir le stockage. */
+/**
+ * Le site est public : sans ce filtre, n'importe qui pourrait remplir le
+ * stockage. Un site en ligne sans code défini reste donc fermé.
+ */
 async function assertSignupAllowed(c: Context<App>, code: string | undefined): Promise<void> {
-  if (!c.env.SIGNUP_CODE || code?.trim() === c.env.SIGNUP_CODE) return;
+  const expected = c.env.SIGNUP_CODE;
+  if (!expected && isLocalHost(new URL(c.req.url).hostname)) return;
+  const attempts = `signup:${c.req.header('cf-connecting-ip') ?? 'local'}`;
+  await assertNotBlocked(c.env.DB, attempts);
+  if (expected && code?.trim() === expected) return;
   const invitation = code
     ? await c.env.DB.prepare('SELECT 1 FROM albums WHERE invite_code = ? AND deleted_at IS NULL')
         .bind(normalizeInviteCode(code))
         .first()
     : null;
   if (!invitation) {
+    await recordFailure(c.env.DB, attempts);
     fail(403, 'signup_closed', "Il faut un code d'invitation pour créer un compte.");
   }
 }

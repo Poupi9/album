@@ -152,7 +152,17 @@ export const albumPhotos = new Hono<App>()
     const same = await findSame();
     if (same) {
       if (same.deleted_at === null) return c.json({ id: same.id, status: 'duplicate' });
-      await c.env.DB.prepare('UPDATE photos SET deleted_at = NULL WHERE id = ?').bind(same.id).run();
+      // Le même fichier peut être mieux lu qu'au premier envoi. Une date
+      // corrigée à la main reste prioritaire.
+      await c.env.DB.prepare(
+        `UPDATE photos SET deleted_at = NULL, lat = ?1, lng = ?2,
+           taken_at = CASE taken_at_source WHEN 'manual' THEN taken_at ELSE ?3 END,
+           sort_at = CASE taken_at_source WHEN 'manual' THEN sort_at ELSE ?3 END,
+           taken_at_source = CASE taken_at_source WHEN 'manual' THEN 'manual' ELSE ?4 END
+         WHERE id = ?5`,
+      )
+        .bind(meta.lat ?? null, meta.lng ?? null, meta.takenAt, meta.takenAtSource, same.id)
+        .run();
       return c.json({ id: same.id, status: 'restored' });
     }
 
@@ -198,7 +208,11 @@ export const albumPhotos = new Hono<App>()
         return c.json({ id: (await findSame())!.id, status: 'duplicate' });
       }
     } catch (error) {
-      await c.env.PHOTOS.delete([...keys]);
+      // La base a pu enregistrer la photo sans que la réponse nous parvienne.
+      // Dans le doute on garde les images : deux fichiers orphelins ne gênent
+      // personne, une photo sans image est perdue.
+      const row = await c.env.DB.prepare('SELECT 1 FROM photos WHERE id = ?').bind(id).first();
+      if (!row) await c.env.PHOTOS.delete([...keys]);
       throw error;
     }
     return c.json({ id, status: 'created' }, 201);

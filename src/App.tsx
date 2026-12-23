@@ -21,7 +21,7 @@ function SignedIn({ children }: { children: ReactNode }) {
 export function App() {
   const me = useMe();
   if (me.isPending) return <Loading />;
-  if (me.isError) return <Failure error={me.error} retry={() => void me.refetch()} />;
+  if (me.isLoadingError) return <Failure error={me.error} retry={() => void me.refetch()} />;
   const next = safeNext(new URLSearchParams(location.search).get('suite'));
 
   return (

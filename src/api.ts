@@ -23,6 +23,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       method,
       headers: body === undefined || isForm ? undefined : { 'content-type': 'application/json' },
       body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
+      // Un vote (seul usage de PUT) doit arriver même si on ferme la page juste après.
+      keepalive: method === 'PUT',
     });
   } catch {
     throw new ApiError(0, 'network', 'La connexion a été coupée. Vérifie ton réseau.');

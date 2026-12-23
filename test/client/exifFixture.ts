@@ -89,3 +89,48 @@ export function jpegWithExif({ dateTimeOriginal, subSec, gps }: Fixture = {}): A
   view.setUint16(bytes.length - 2, 0xffd9);
   return bytes.buffer;
 }
+
+/** Une boîte ISO : longueur, nom, contenu. */
+function box(kind: string, ...content: Uint8Array[]): Uint8Array {
+  const size = 8 + content.reduce((sum, part) => sum + part.length, 0);
+  const bytes = new Uint8Array(size);
+  new DataView(bytes.buffer).setUint32(0, size);
+  bytes.set(new TextEncoder().encode(kind), 4);
+  let offset = 8;
+  for (const part of content) {
+    bytes.set(part, offset);
+    offset += part.length;
+  }
+  return bytes;
+}
+
+/**
+ * Le squelette d'une photo HEIC : pas d'image, mais les informations rangées
+ * comme sur un iPhone. `brands` allonge la première boîte : 5 marques donnent
+ * 36 octets, 9 marques les 52 octets des iPhone récents.
+ */
+export function heicWithExif(fixture: Fixture, brands: string[]): ArrayBuffer {
+  const text = (value: string) => new TextEncoder().encode(value);
+  const tiff = new Uint8Array(jpegWithExif(fixture)).slice(12, -2);
+  const exif = new Uint8Array([0, 0, 0, 6, ...text('Exif'), 0, 0, ...tiff]);
+  const ftyp = box('ftyp', text('heic'), new Uint8Array(4), text(brands.join('')));
+  const build = (exifAt: number) => {
+    const place = new DataView(new ArrayBuffer(8));
+    place.setUint32(0, exifAt);
+    place.setUint32(4, exif.length);
+    const infe = box('infe', new Uint8Array([2, 0, 0, 0, 0, 1, 0, 0]), text('Exif'), new Uint8Array(1));
+    return box(
+      'meta',
+      new Uint8Array(4),
+      box('iinf', new Uint8Array([0, 0, 0, 0, 0, 1]), infe),
+      box(
+        'iloc',
+        new Uint8Array([0, 0, 0, 0, 0x44, 0, 0, 1, 0, 1, 0, 0, 0, 1]),
+        new Uint8Array(place.buffer),
+      ),
+    );
+  };
+  const exifAt = ftyp.length + build(0).length + 8;
+  const parts = [ftyp, build(exifAt), box('mdat', exif)];
+  return new Uint8Array(parts.flatMap((part) => [...part])).buffer;
+}

@@ -1,4 +1,4 @@
-// Donne un mot de passe provisoire à quelqu'un qui a oublié le sien.
+// Donne un nouveau mot de passe à quelqu'un qui a oublié le sien.
 //
 //   npm run reset-password -- papa@exemple.fr            (base locale)
 //   npm run reset-password -- papa@exemple.fr --remote   (le vrai site)
@@ -22,7 +22,7 @@ export function buildResetSql(email, hash) {
 /** Sans les caractères que l'on confond en les recopiant : l, o, 0, 1, i. */
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 
-export function temporaryPassword() {
+export function newPassword() {
   const group = () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
   return [group(), group(), group()].join('-');
 }
@@ -35,7 +35,7 @@ async function main() {
     process.exit(1);
   }
   const { hashPassword } = await import('../worker/password.ts');
-  const password = temporaryPassword();
+  const password = newPassword();
   const where = args.includes('--remote') ? '--remote' : '--local';
   const { status, stdout, stderr } = spawnSync(
     'npx',

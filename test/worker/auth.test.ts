@@ -134,4 +134,18 @@ describe('inscriptions fermées', () => {
     const withCode = await new Client().post('/api/auth/signup', { ...account, code: 'famille-2026' });
     expect(withCode.status).toBe(201);
   });
+
+  test('un site en ligne sans code défini refuse les inscriptions', async () => {
+    const online = new Client('https://album.exemple.fr');
+    const res = await online.post('/api/auth/signup', { ...account, code: 'au-hasard' });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('signup_closed');
+  });
+
+  test('dix mauvais codes bloquent les suivants, même le bon', async () => {
+    env.SIGNUP_CODE = 'famille-2026';
+    const send = (code: string) => new Client().post('/api/auth/signup', { ...account, code });
+    for (let i = 0; i < 10; i++) expect((await send(`essai-${i}`)).status).toBe(403);
+    expect((await send('famille-2026')).status).toBe(429);
+  });
 });

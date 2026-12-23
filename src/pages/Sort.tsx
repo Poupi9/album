@@ -13,14 +13,12 @@ import {
 import { type RefObject, useEffect, useReducer, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import type { AlbumDetail, Photo, Vote } from '../../shared/types.ts';
-import { photoUrl, useComments, usePhotos, useVote } from '../data.ts';
-import { formatInstant } from '../format.ts';
-import { decide } from '../sort/decide.ts';
+import { photoUrl, useComments, usePendingVotes, usePhotos, useVote } from '../data.ts';
+import { count, formatInstant } from '../format.ts';
+import { decide, voteForKey } from '../sort/decide.ts';
 import { Deck } from '../sort/deck.ts';
 import { Comments } from '../ui/comments.tsx';
 import { Dialog, Failure, Loading } from '../ui/controls.tsx';
-
-const KEYS: Record<string, Vote> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 0 };
 
 /** Ce qui vient de se passer, pour savoir comment les cartes entrent et sortent. */
 interface Step {
@@ -160,13 +158,16 @@ function Done({
   canUndo: boolean;
   onUndo: () => void;
 }) {
+  const saving = usePendingVotes(albumId);
   return (
     <div className="sort-done">
       <h1>{empty ? 'Rien à trier pour le moment' : 'Tu as tout trié'}</h1>
       <p className="soft">
         {empty
           ? "Les photos apparaîtront ici dès que quelqu'un en ajoutera."
-          : 'Tes choix sont enregistrés. Les photos ajoutées plus tard apparaîtront ici.'}
+          : saving > 0
+            ? `Encore ${count(saving, 'choix', 'choix')} à enregistrer. Garde cette page ouverte.`
+            : 'Tes choix sont enregistrés. Les photos ajoutées plus tard apparaîtront ici.'}
       </p>
       <div className="row" style={{ justifyContent: 'center' }}>
         <Link href={`/albums/${albumId}`} className="button primary">
@@ -192,7 +193,7 @@ function SortDeck({ album, photos }: { album: AlbumDetail; photos: Photo[] }) {
   const area = useRef<HTMLDivElement>(null);
   const choices = useRef(new Map<string, Vote>());
 
-  const { mutate: vote } = useVote(album.id, (photoId) => {
+  const vote = useVote(album.id, (photoId) => {
     deck.putBack(photoId);
     refresh();
   });
@@ -209,7 +210,7 @@ function SortDeck({ album, photos }: { album: AlbumDetail; photos: Photo[] }) {
     setReturningId(null);
     setStep({ value, animated, reduceMotion });
     refresh();
-    vote({ photoId: photo.id, value });
+    vote(photo.id, value);
   };
 
   const undo = (animated: boolean) => {
@@ -219,15 +220,15 @@ function SortDeck({ album, photos }: { album: AlbumDetail; photos: Photo[] }) {
     // La photo revient par le côté où elle est partie.
     setStep({ value: choices.current.get(photo.id) ?? 1, animated, reduceMotion });
     refresh();
-    vote({ photoId: photo.id, value: null });
+    vote(photo.id, null);
   };
 
   const onKey = useRef<(event: KeyboardEvent) => void>(null);
   onKey.current = (event) => {
     if (commenting || event.metaKey || event.ctrlKey || event.altKey) return;
-    const value = KEYS[event.key];
-    if (value !== undefined) choose(value, false);
-    else if (event.key.toLowerCase() === 'z') undo(false);
+    const value = voteForKey(event);
+    if (value !== null) choose(value, false);
+    else if (event.key.toLowerCase() === 'z' && !event.repeat) undo(false);
     else return;
     event.preventDefault();
   };
@@ -311,6 +312,6 @@ function SortDeck({ album, photos }: { album: AlbumDetail; photos: Photo[] }) {
 export function Sort({ album }: { album: AlbumDetail }) {
   const photos = usePhotos(album.id);
   if (photos.isPending) return <Loading />;
-  if (photos.isError) return <Failure error={photos.error} retry={() => void photos.refetch()} />;
+  if (photos.isLoadingError) return <Failure error={photos.error} retry={() => void photos.refetch()} />;
   return <SortDeck album={album} photos={photos.data} />;
 }

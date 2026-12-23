@@ -26,3 +26,9 @@ export function decide(gesture: {
   if (horizontal) return direction > 0 ? 1 : -1;
   return direction > 0 ? 0 : null;
 }
+
+const KEYS: Record<string, Vote> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 0 };
+
+/** Une touche gardée enfoncée donnerait un avis sur des photos à peine vues. */
+export const voteForKey = ({ key, repeat }: { key: string; repeat: boolean }): Vote | null =>
+  repeat ? null : (KEYS[key] ?? null);

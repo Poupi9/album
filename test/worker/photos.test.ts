@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, test } from 'vitest';
+import type { PhotoMeta } from '../../shared/types.ts';
 import {
   addPhoto,
   createAlbum,
@@ -71,6 +72,60 @@ describe('envoyer une photo', () => {
     expect(other).toMatchObject({ status: 201, body: { status: 'created' } });
     expect(await listPhotos(papa, album.id)).toHaveLength(2);
     expect((await env.PHOTOS.list()).objects.length).toBeGreaterThan(0);
+  });
+
+  test('renvoyer une photo supprimée remet aussi sa date et sa position à jour', async () => {
+    const { papa, album } = await trip();
+    const send = (meta: Partial<PhotoMeta>) =>
+      papa.post(`/api/albums/${album.id}/photos`, photoForm({ contentHash: 'f'.repeat(64), ...meta }));
+    const { id } = (await send({ takenAt: 9000, takenAtSource: 'file' })).body;
+    await papa.del(`/api/photos/${id}`);
+    const again = await send({ takenAt: 5000, takenAtSource: 'exif', lat: 46.4, lng: 11.8 });
+    expect(again.body).toEqual({ id, status: 'restored' });
+    expect((await listPhotos(papa, album.id))[0]).toMatchObject({
+      takenAt: 5000,
+      takenAtSource: 'exif',
+      sortAt: 5000,
+      lat: 46.4,
+      lng: 11.8,
+    });
+  });
+
+  test('renvoyer une photo supprimée garde la date corrigée à la main', async () => {
+    const { papa, album } = await trip();
+    const form = () => photoForm({ contentHash: 'e'.repeat(64), takenAt: 9000, takenAtSource: 'file' });
+    const { id } = (await papa.post(`/api/albums/${album.id}/photos`, form())).body;
+    const at = Date.UTC(2026, 6, 15, 12);
+    expect((await papa.post(`/api/photos/${id}/move`, { at })).status).toBe(200);
+    await papa.del(`/api/photos/${id}`);
+    await papa.post(`/api/albums/${album.id}/photos`, form());
+    expect((await listPhotos(papa, album.id))[0]).toMatchObject({ sortAt: at, takenAtSource: 'manual' });
+  });
+
+  test('une réponse perdue après enregistrement ne détruit pas les images', async () => {
+    const { papa, album } = await trip();
+    const statement = Object.getPrototypeOf(env.DB.prepare('SELECT 1'));
+    const run = statement.run;
+    let cut = false;
+    statement.run = async function (this: D1PreparedStatement, ...args: []) {
+      const result = await run.apply(this, args);
+      if (!cut && result.meta.changes === 1) {
+        cut = true;
+        throw new Error('réponse perdue');
+      }
+      return result;
+    };
+    const form = () => photoForm({ contentHash: 'd'.repeat(64) });
+    try {
+      await papa.post(`/api/albums/${album.id}/photos`, form());
+    } finally {
+      statement.run = run;
+    }
+    expect(cut).toBe(true);
+    await papa.post(`/api/albums/${album.id}/photos`, form());
+    const [photo] = await listPhotos(papa, album.id);
+    expect((await papa.get(`/img/${photo!.albumKey}`)).status).toBe(200);
+    expect((await papa.get(`/img/${photo!.thumbKey}`)).status).toBe(200);
   });
 
   test('un doublon ne laisse aucune image orpheline', async () => {

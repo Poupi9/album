@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "album",
+  "routes": [{ "pattern": "album.geoffreyprevot.com", "custom_domain": true }],
+  "preview_urls": false,
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": {

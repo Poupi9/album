@@ -137,13 +137,6 @@ export function UploadStatus({ albumId }: { albumId: string }) {
     () => queue.state,
   );
 
-  useEffect(() => {
-    if (!active) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    addEventListener('beforeunload', warn);
-    return () => removeEventListener('beforeunload', warn);
-  }, [active]);
-
   if (total === 0 && ignored === 0) return null;
   const treated = done + skipped + failed.length;
 

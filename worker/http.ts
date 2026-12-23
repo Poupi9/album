@@ -8,7 +8,7 @@ export interface Env {
   DB: D1Database;
   PHOTOS: R2Bucket;
   IMAGE_BASE_URL: string;
-  /** S'il est défini, il faut ce code (ou une invitation) pour créer un compte. */
+  /** Le code à donner (ou une invitation) pour créer un compte. Obligatoire en ligne. */
   SIGNUP_CODE?: string;
 }
 

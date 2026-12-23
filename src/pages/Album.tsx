@@ -63,7 +63,7 @@ export function Album({ album }: { album: AlbumDetail }) {
   const filtered = onlyUncertain && uncertain.length > 0;
 
   if (photos.isPending) return <Loading />;
-  if (photos.isError) return <Failure error={photos.error} retry={() => void photos.refetch()} />;
+  if (photos.isLoadingError) return <Failure error={photos.error} retry={() => void photos.refetch()} />;
   const shown = filtered ? uncertain : photos.data;
 
   return (
@@ -110,7 +110,7 @@ export function Album({ album }: { album: AlbumDetail }) {
           <Timeline
             albumId={album.id}
             photos={shown}
-            notes={notes.data ?? NO_NOTES}
+            notes={(!filtered && notes.data) || NO_NOTES}
             movable={!filtered}
             onOpen={open}
             onDrop={drop}

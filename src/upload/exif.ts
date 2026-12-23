@@ -7,6 +7,11 @@ export interface ExifInfo {
   lng?: number;
 }
 
+/** Noms de boîtes, tels qu'ils sont écrits dans le fichier. */
+const FTYP = 0x66747970;
+const HEIC = 0x68656963;
+const FREE = 0x66726565;
+
 function parseExifDate(value: unknown, subSec: unknown): number | null {
   const match = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(String(value ?? ''));
   if (!match) return null;
@@ -18,12 +23,31 @@ function parseExifDate(value: unknown, subSec: unknown): number | null {
   return time + (fraction ? Math.floor(Number(`0.${fraction}`) * 1000) : 0);
 }
 
+/**
+ * exifr refuse les HEIC dont la première boîte (« ftyp ») dépasse 50 octets,
+ * ce qui est le cas sur les iPhone récents. On la raccourcit à une seule marque
+ * et le reste devient une boîte vide : rien ne bouge dans le fichier.
+ */
+function withShortHeader(bytes: ArrayBuffer): ArrayBuffer {
+  if (bytes.byteLength < 64) return bytes;
+  const original = new DataView(bytes);
+  const size = original.getUint32(0);
+  if (original.getUint32(4) !== FTYP || size <= 50 || size > bytes.byteLength) return bytes;
+  const copy = bytes.slice(0);
+  const view = new DataView(copy);
+  view.setUint32(0, 20);
+  view.setUint32(16, HEIC);
+  view.setUint32(20, size - 20);
+  view.setUint32(24, FREE);
+  return copy;
+}
+
 /** Ne lève jamais d'erreur : une photo sans informations reste une photo. */
 export async function readExif(bytes: ArrayBuffer): Promise<ExifInfo> {
   try {
     // reviveValues: false garde la date en texte. Convertie en Date, elle
     // serait décalée selon le fuseau de l'ordinateur qui envoie la photo.
-    const tags = await exifr.parse(bytes, { reviveValues: false, gps: true });
+    const tags = await exifr.parse(withShortHeader(bytes), { reviveValues: false, gps: true });
     if (!tags) return {};
     const info: ExifInfo = {};
     const takenAt =

@@ -30,7 +30,7 @@ function AlbumCard({ album }: { album: AlbumSummary }) {
 export function Albums() {
   const albums = useAlbums();
   if (albums.isPending) return <Loading />;
-  if (albums.isError) return <Failure error={albums.error} retry={() => void albums.refetch()} />;
+  if (albums.isLoadingError) return <Failure error={albums.error} retry={() => void albums.refetch()} />;
 
   const actions = (
     <div className="row">

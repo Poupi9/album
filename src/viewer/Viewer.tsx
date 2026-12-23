@@ -38,7 +38,7 @@ function Votes({ albumId, photo }: { albumId: string; photo: Photo }) {
             aria-label={label}
             title={label}
             // Appuyer une seconde fois retire le choix.
-            onClick={() => vote.mutate({ photoId: photo.id, value: mine ? null : value })}
+            onClick={() => vote(photo.id, mine ? null : value)}
           >
             <Icon size={18} fill={mine && value !== 0 ? 'currentColor' : 'none'} />
             {counts[value] !== null && <span className="numbers">{counts[value]}</span>}
