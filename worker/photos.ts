@@ -1,8 +1,10 @@
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
+import { dayBounds, dayOf } from '../shared/days.ts';
+import { placePhoto, type Slot } from '../shared/order.ts';
 import type { Photo, TrashedPhoto } from '../shared/types.ts';
 import { findMembership, requireMember } from './albums.ts';
-import { type App, fail, parse, type PhotoRow } from './http.ts';
+import { type App, fail, parse, type PhotoRow, readJson } from './http.ts';
 
 const PAGE_SIZE = 500;
 const MAX_ALBUM_BYTES = 8 * 1024 * 1024;
@@ -19,6 +21,11 @@ const metaSchema = z.object({
   width: z.number().int().positive().max(20_000),
   height: z.number().int().positive().max(20_000),
 });
+
+const moveBody = z.union([
+  z.object({ anchorId: z.string(), side: z.enum(['before', 'after']) }),
+  z.object({ at: z.number().int().min(Date.UTC(1900, 0, 1)).max(Date.UTC(2100, 0, 1)) }),
+]);
 
 /** Les adresses d'images sont publiques : le nom doit être impossible à deviner. */
 const newImageKey = () =>
@@ -203,6 +210,37 @@ export const photos = new Hono<App>()
   .post('/:photoId/restore', photoGuard('deleted'), requireUploader, async (c) => {
     await setDeletedAt(c, null);
     return c.json({ ok: true });
+  })
+  .post('/:photoId/move', requirePhoto, async (c) => {
+    const body = await readJson(c, moveBody);
+    const photo = c.get('photo');
+    let changed: Slot[];
+    if ('at' in body) {
+      changed = [{ id: photo.id, sortAt: body.at }];
+    } else {
+      const anchor = await c.env.DB.prepare(
+        'SELECT sort_at FROM photos WHERE id = ? AND album_id = ? AND deleted_at IS NULL',
+      )
+        .bind(body.anchorId, photo.album_id)
+        .first<{ sort_at: number }>();
+      if (!anchor) fail(404, 'not_found', "La photo voisine n'est plus là. Recharge la page.");
+      const day = await c.env.DB.prepare(
+        `SELECT id, sort_at AS sortAt FROM photos
+         WHERE album_id = ? AND deleted_at IS NULL AND sort_at BETWEEN ? AND ?`,
+      )
+        .bind(photo.album_id, ...dayBounds(dayOf(anchor.sort_at)))
+        .all<Slot>();
+      changed = placePhoto(day.results, photo.id, body.anchorId, body.side);
+    }
+    if (changed.length > 0) {
+      await c.env.DB.batch([
+        ...changed.map((slot) =>
+          c.env.DB.prepare('UPDATE photos SET sort_at = ? WHERE id = ?').bind(slot.sortAt, slot.id),
+        ),
+        c.env.DB.prepare("UPDATE photos SET taken_at_source = 'manual' WHERE id = ?").bind(photo.id),
+      ]);
+    }
+    return c.json({ changed });
   });
 
 /** Monté sous /img. Sert les images tant qu'aucun domaine public R2 n'est relié. */

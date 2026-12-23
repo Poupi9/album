@@ -1,0 +1,28 @@
+// Partout dans l'application, une date de photo est l'heure lue sur place,
+// écrite comme si elle était en UTC. On la lit donc toujours en UTC.
+
+const DAY_MS = 86_400_000;
+
+export const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+
+/** Première et dernière milliseconde de la journée. */
+export function dayBounds(day: string): [number, number] {
+  const start = Date.parse(`${day}T00:00:00Z`);
+  return [start, start + DAY_MS - 1];
+}
+
+/** Les photos doivent déjà être dans l'ordre. */
+export function groupByDay<T extends { sortAt: number }>(photos: T[]): { day: string; photos: T[] }[] {
+  const groups: { day: string; photos: T[] }[] = [];
+  for (const photo of photos) {
+    const day = dayOf(photo.sortAt);
+    const last = groups.at(-1);
+    if (last?.day === day) last.photos.push(photo);
+    else groups.push({ day, photos: [photo] });
+  }
+  return groups;
+}
+
+const dayFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', timeZone: 'UTC' });
+
+export const formatDay = (day: string): string => dayFormat.format(dayBounds(day)[0]);

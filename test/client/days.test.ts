@@ -1,0 +1,29 @@
+import { expect, test } from 'vitest';
+import { dayBounds, dayOf, formatDay, groupByDay } from '../../shared/days.ts';
+
+test("dayOf lit l'heure locale de la photo, pas celle de la machine", () => {
+  // Les tests tournent avec le fuseau de Tokyo : 23 h 30 ne doit pas passer au lendemain.
+  expect(dayOf(Date.UTC(2026, 6, 15, 23, 30))).toBe('2026-07-15');
+  expect(dayOf(Date.UTC(2026, 6, 15, 0, 0))).toBe('2026-07-15');
+});
+
+test('dayBounds encadre la journée', () => {
+  expect(dayBounds('2026-07-15')).toEqual([
+    Date.parse('2026-07-15T00:00:00.000Z'),
+    Date.parse('2026-07-15T23:59:59.999Z'),
+  ]);
+});
+
+test('groupByDay range par jour sans changer l’ordre des photos', () => {
+  const photo = (id: string, day: number, hour: number) => ({ id, sortAt: Date.UTC(2026, 6, day, hour) });
+  const [a, b, c] = [photo('a', 14, 23), photo('b', 15, 0), photo('c', 15, 9)];
+  expect(groupByDay([a, b, c])).toEqual([
+    { day: '2026-07-14', photos: [a] },
+    { day: '2026-07-15', photos: [b, c] },
+  ]);
+  expect(groupByDay([])).toEqual([]);
+});
+
+test('formatDay écrit la date en français', () => {
+  expect(formatDay('2026-07-15')).toBe('mercredi 15 juillet 2026');
+});
