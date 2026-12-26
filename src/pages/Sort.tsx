@@ -1,4 +1,4 @@
-import { ArrowDown, Heart, MessageCircle, ThumbsDown, Undo2 } from 'lucide-react';
+import { ArrowDown, Heart, MessageCircle, ThumbsDown, Trash2, Undo2 } from 'lucide-react';
 import {
   animate,
   AnimatePresence,
@@ -13,7 +13,7 @@ import {
 import { type RefObject, useEffect, useReducer, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import type { AlbumDetail, Photo, Vote } from '../../shared/types.ts';
-import { photoUrl, useComments, usePendingVotes, usePhotos, useVote } from '../data.ts';
+import { photoUrl, useComments, usePendingVotes, usePhotos, useTrash, useVote } from '../data.ts';
 import { count, formatInstant } from '../format.ts';
 import { decide, voteForKey } from '../sort/decide.ts';
 import { Deck } from '../sort/deck.ts';
@@ -190,6 +190,7 @@ function SortDeck({ album, photos }: { album: AlbumDetail; photos: Photo[] }) {
   const [step, setStep] = useState<Step>({ value: 1, animated: false, reduceMotion });
   const [returningId, setReturningId] = useState<string | null>(null);
   const [commenting, setCommenting] = useState(false);
+  const { remove } = useTrash(album.id);
   const area = useRef<HTMLDivElement>(null);
   const choices = useRef(new Map<string, Vote>());
 
@@ -258,6 +259,15 @@ function SortDeck({ album, photos }: { album: AlbumDetail; photos: Photo[] }) {
         <p className="soft small numbers">
           {seen} sur {total}
         </p>
+        {current && (
+          <button
+            className="button plain danger small"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate(current.id)}
+          >
+            <Trash2 size={16} /> Supprimer
+          </button>
+        )}
       </div>
 
       <div className="deck" ref={area}>

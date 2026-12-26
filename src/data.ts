@@ -257,12 +257,15 @@ export const showMove = (albumId: string, photoId: string, changed: Slot[]): voi
   );
 };
 
-/** Les photos que la personne connectée a elle-même supprimées. */
+/** Les photos supprimées que la personne connectée peut restaurer. */
 export const useTrashed = (albumId: string) =>
   useQuery({
     queryKey: keys.trash(albumId),
     queryFn: async () => (await api.get<{ photos: TrashedPhoto[] }>(`/albums/${albumId}/photos/trash`)).photos,
   });
+
+export const refreshTrash = (albumId: string): Promise<void> =>
+  queryClient.invalidateQueries({ queryKey: keys.trash(albumId) });
 
 export async function updateAlbum(albumId: string, changes: Record<string, unknown>): Promise<void> {
   const { album } = await api.patch<{ album: AlbumDetail }>(`/albums/${albumId}`, changes);

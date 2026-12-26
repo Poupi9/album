@@ -14,7 +14,7 @@ html:has(.sort) {
 
 .sort-progress {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   align-items: center;
   gap: 12px;
   width: min(100%, 640px);

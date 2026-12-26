@@ -64,6 +64,8 @@ export interface Photo {
   sortAt: number;
   /** 1 : le jour a été choisi par l'IA, à vérifier. */
   aiPlaced: 0 | 1;
+  /** 1 : restaurée après avoir été prise pour un doublon. */
+  keptApart: 0 | 1;
   lat: number | null;
   lng: number | null;
   width: number;
@@ -83,6 +85,9 @@ export interface TrashedPhoto {
   fileName: string;
   thumbKey: string;
   deletedAt: number;
+  deletedByName: string | null;
+  /** 1 : supprimée comme doublon d'une photo gardée. */
+  duplicate: 0 | 1;
 }
 
 export interface Comment {

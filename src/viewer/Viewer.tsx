@@ -4,7 +4,7 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 import { Toaster } from 'sonner';
 import { isUnplaced } from '../../shared/arrange.ts';
 import type { AlbumDetail, DateSource, Photo, Vote } from '../../shared/types.ts';
-import { photoUrl, useComments, useMe, useMove, useTrash, useVote } from '../data.ts';
+import { photoUrl, useComments, useMove, useTrash, useVote } from '../data.ts';
 import { count, formatInstant, fromDateInput, toDateInput } from '../format.ts';
 import { decide } from '../sort/decide.ts';
 import { Comments } from '../ui/comments.tsx';
@@ -122,7 +122,6 @@ function Stage({
 }
 
 function Panel({ album, photo }: { album: AlbumDetail; photo: Photo }) {
-  const me = useMe().data;
   const comments = useComments({ photoId: photo.id });
   const move = useMove(album.id);
   const { remove } = useTrash(album.id);
@@ -149,11 +148,9 @@ function Panel({ album, photo }: { album: AlbumDetail; photo: Photo }) {
         <button className="button" onClick={() => setChangingDate(true)}>
           <CalendarClock size={18} /> Changer la date
         </button>
-        {photo.uploaderId === me?.id && (
-          <button className="button danger" disabled={remove.isPending} onClick={() => remove.mutate(photo.id)}>
-            <Trash2 size={18} /> Supprimer
-          </button>
-        )}
+        <button className="button danger" disabled={remove.isPending} onClick={() => remove.mutate(photo.id)}>
+          <Trash2 size={18} /> Supprimer
+        </button>
       </div>
       {changingDate && (
         <Dialog title="Changer la date" onClose={() => setChangingDate(false)}>

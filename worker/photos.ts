@@ -1,10 +1,11 @@
-import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import { dayBounds, dayOf } from '../shared/days.ts';
 import { placePhoto, type Slot } from '../shared/order.ts';
 import type { Photo, TrashedPhoto } from '../shared/types.ts';
 import { findMembership, requireMember } from './albums.ts';
 import { arrangement } from './arrange.ts';
+import { duplicates } from './duplicates.ts';
 import { type App, fail, parse, type PhotoRow, readJson } from './http.ts';
 
 const PAGE_SIZE = 500;
@@ -79,28 +80,17 @@ function photoGuard(state: 'live' | 'deleted'): MiddlewareHandler<App> {
 /** Photo visible et personne membre de son album, sinon 404. */
 export const requirePhoto = photoGuard('live');
 
-const requireUploader: MiddlewareHandler<App> = async (c, next) => {
-  if (c.get('photo').uploader_id !== c.get('user').id) {
-    fail(403, 'uploader_only', "Seule la personne qui a envoyé la photo peut faire ça.");
-  }
-  await next();
-};
-
-async function setDeletedAt(c: Context<App>, value: number | null): Promise<void> {
-  await c.env.DB.prepare('UPDATE photos SET deleted_at = ? WHERE id = ?')
-    .bind(value, c.get('photo').id)
-    .run();
-}
-
 /** Monté sous /api/albums/:albumId/photos */
 export const albumPhotos = new Hono<App>()
   .use(requireMember)
   .route('/', arrangement)
+  .route('/', duplicates)
   .get('/', async (c) => {
     const [sortAt, id] = parseCursor(c.req.query('cursor'));
     const { results } = await c.env.DB.prepare(
       `SELECT p.id, p.uploader_id AS uploaderId, p.file_name AS fileName, p.taken_at AS takenAt,
-         p.taken_at_source AS takenAtSource, p.sort_at AS sortAt, p.ai_placed AS aiPlaced, p.lat, p.lng, p.width, p.height,
+         p.taken_at_source AS takenAtSource, p.sort_at AS sortAt, p.ai_placed AS aiPlaced,
+         p.kept_apart AS keptApart, p.lat, p.lng, p.width, p.height,
          p.album_key AS albumKey, p.thumb_key AS thumbKey, p.phash,
          COUNT(CASE WHEN v.value = 1 THEN 1 END) AS likes,
          COUNT(CASE WHEN v.value = -1 THEN 1 END) AS dislikes,
@@ -121,7 +111,8 @@ export const albumPhotos = new Hono<App>()
   .get('/hashes', async (c) => {
     const { results } = await c.env.DB.prepare(
       `SELECT content_hash AS hash FROM photos
-       WHERE album_id = ? AND uploader_id = ? AND deleted_at IS NULL`,
+       WHERE album_id = ? AND uploader_id = ?
+         AND (deleted_at IS NULL OR duplicate_of IS NOT NULL OR deleted_by <> uploader_id)`,
     )
       .bind(c.get('album').id, c.get('user').id)
       .all<{ hash: string }>();
@@ -129,8 +120,11 @@ export const albumPhotos = new Hono<App>()
   })
   .get('/trash', async (c) => {
     const { results } = await c.env.DB.prepare(
-      `SELECT id, file_name AS fileName, thumb_key AS thumbKey, deleted_at AS deletedAt FROM photos
-       WHERE album_id = ? AND uploader_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC`,
+      `SELECT p.id, p.file_name AS fileName, p.thumb_key AS thumbKey, p.deleted_at AS deletedAt,
+         u.name AS deletedByName, p.duplicate_of IS NOT NULL AS duplicate
+       FROM photos p LEFT JOIN users u ON u.id = COALESCE(p.deleted_by, p.uploader_id)
+       WHERE p.album_id = ?1 AND (p.uploader_id = ?2 OR p.deleted_by = ?2) AND p.deleted_at IS NOT NULL
+       ORDER BY p.deleted_at DESC`,
     )
       .bind(c.get('album').id, c.get('user').id)
       .all<TrashedPhoto>();
@@ -145,19 +139,25 @@ export const albumPhotos = new Hono<App>()
 
     const findSame = () =>
       c.env.DB.prepare(
-        `SELECT id, deleted_at FROM photos
+        `SELECT id, deleted_at,
+           duplicate_of IS NOT NULL OR (deleted_by IS NOT NULL AND deleted_by <> uploader_id) AS settled
+         FROM photos
          WHERE album_id = ? AND uploader_id = ? AND content_hash = ?`,
       )
         .bind(albumId, userId, meta.contentHash)
-        .first<{ id: string; deleted_at: number | null }>();
+        .first<{ id: string; deleted_at: number | null; settled: number }>();
 
     const same = await findSame();
     if (same) {
-      if (same.deleted_at === null) return c.json({ id: same.id, status: 'duplicate' });
+      // Un doublon, ou une photo retirée par quelqu'un d'autre, ne revient pas
+      // parce que son auteur renvoie tout son dossier.
+      if (same.deleted_at === null || same.settled) {
+        return c.json({ id: same.id, status: 'duplicate' });
+      }
       // Le même fichier peut être mieux lu qu'au premier envoi. Une date
       // corrigée à la main reste prioritaire.
       await c.env.DB.prepare(
-        `UPDATE photos SET deleted_at = NULL, ai_placed = 0, lat = ?1, lng = ?2,
+        `UPDATE photos SET deleted_at = NULL, deleted_by = NULL, ai_placed = 0, lat = ?1, lng = ?2,
            taken_at = CASE taken_at_source WHEN 'manual' THEN taken_at ELSE ?3 END,
            sort_at = CASE taken_at_source WHEN 'manual' THEN sort_at ELSE ?3 END,
            taken_at_source = CASE taken_at_source WHEN 'manual' THEN 'manual' ELSE ?4 END
@@ -222,12 +222,23 @@ export const albumPhotos = new Hono<App>()
 
 /** Monté sous /api/photos */
 export const photos = new Hono<App>()
-  .delete('/:photoId', requirePhoto, requireUploader, async (c) => {
-    await setDeletedAt(c, Date.now());
+  .delete('/:photoId', requirePhoto, async (c) => {
+    await c.env.DB.prepare('UPDATE photos SET deleted_at = ?, deleted_by = ? WHERE id = ?')
+      .bind(Date.now(), c.get('user').id, c.get('photo').id)
+      .run();
     return c.json({ ok: true });
   })
-  .post('/:photoId/restore', photoGuard('deleted'), requireUploader, async (c) => {
-    await setDeletedAt(c, null);
+  .post('/:photoId/restore', photoGuard('deleted'), async (c) => {
+    const { id, uploader_id, deleted_by } = c.get('photo');
+    if (![uploader_id, deleted_by].includes(c.get('user').id)) {
+      fail(403, 'not_yours', "Seule la personne qui a envoyé ou supprimé la photo peut la restaurer.");
+    }
+    await c.env.DB.prepare(
+      `UPDATE photos SET deleted_at = NULL, deleted_by = NULL, duplicate_of = NULL,
+         kept_apart = CASE WHEN duplicate_of IS NULL THEN kept_apart ELSE 1 END WHERE id = ?`,
+    )
+      .bind(id)
+      .run();
     return c.json({ ok: true });
   })
   .post('/:photoId/move', requirePhoto, async (c) => {

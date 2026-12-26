@@ -33,6 +33,7 @@ export interface PhotoRow {
   album_key: string;
   thumb_key: string;
   deleted_at: number | null;
+  deleted_by: string | null;
 }
 
 export interface App {

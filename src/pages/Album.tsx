@@ -1,10 +1,10 @@
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'wouter';
 import { isUnplaced } from '../../shared/arrange.ts';
 import { dayOf } from '../../shared/days.ts';
 import { placePhoto } from '../../shared/order.ts';
-import type { AlbumDetail, Comment } from '../../shared/types.ts';
+import type { AlbumDetail, Comment, Photo } from '../../shared/types.ts';
 import { arrangePhotos, undoArrange, useArranging } from '../arrangePhotos.ts';
 import { showMove, useComments, useMove, usePhotos } from '../data.ts';
 import { count, formatDateRange } from '../format.ts';
@@ -12,10 +12,12 @@ import { isUncertain } from '../photoCache.ts';
 import type { Side } from '../timeline/dropTarget.ts';
 import { Timeline } from '../timeline/Timeline.tsx';
 import { Failure, Loading } from '../ui/controls.tsx';
+import { removeDuplicates, useDuplicates } from '../removeDuplicates.ts';
 import { AddPhotos, DropZone } from '../upload/UploadPanel.tsx';
 import { Viewer } from '../viewer/Viewer.tsx';
 
 const NO_NOTES: Comment[] = [];
+const NO_PHOTOS: Photo[] = [];
 
 export function Album({ album }: { album: AlbumDetail }) {
   const photos = usePhotos(album.id);
@@ -69,6 +71,13 @@ export function Album({ album }: { album: AlbumDetail }) {
     () => [...(all?.filter((photo) => !isUnplaced(photo)) ?? []), ...unplaced],
     [all, unplaced],
   );
+  const duplicates = useDuplicates(album.id, all ?? NO_PHOTOS);
+  const [cleaning, setCleaning] = useState(false);
+  const clean = async () => {
+    setCleaning(true);
+    await removeDuplicates(album.id);
+    setCleaning(false);
+  };
   const arranging = useArranging(album.id);
   const filtered = onlyUncertain && uncertain.length > 0;
 
@@ -105,6 +114,14 @@ export function Album({ album }: { album: AlbumDetail }) {
             </div>
             <AddPhotos albumId={album.id} primary />
           </header>
+          {duplicates.length > 0 && !filtered && (
+            <div className="notice">
+              <p>{count(duplicates.length, 'photo est en double', 'photos sont en double')}.</p>
+              <button className="button" disabled={cleaning} onClick={() => void clean()}>
+                <Trash2 size={18} /> Supprimer les doublons
+              </button>
+            </div>
+          )}
           {unplaced.length > 0 && !filtered && (
             <div className="notice">
               <p className="numbers" role="status">

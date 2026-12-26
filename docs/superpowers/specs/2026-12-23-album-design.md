@@ -171,9 +171,9 @@ Chaque étape est utilisable seule ; l'étape 3 suffit déjà à un vrai voyage 
 ## 8 bis. Décisions complémentaires (mon choix, issues de la relecture)
 - **Questionnaire :** rempli une seule fois par le créateur ; les autres membres voient les réponses. Une nouvelle génération peut le rouvrir.
 - **Générer / régénérer le brouillon commun :** possible pour tout membre, avec confirmation, une génération à la fois par album, et un plafond d'appels d'IA par album. Chaque génération crée une nouvelle version ; rien n'est écrasé.
-- **Supprimer une photo :** seule la personne qui l'a envoyée, et la suppression est réversible pendant 30 jours. Un album déjà généré qui référence une photo supprimée affiche un emplacement vide à remplacer.
+- **Supprimer une photo :** tout membre du groupe, par exemple pour retirer une photo privée. La suppression est réversible pendant 30 jours, par la personne qui a envoyé la photo ou celle qui l'a supprimée. [Décidé le 26 décembre 2026] Un album déjà généré qui référence une photo supprimée affiche un emplacement vide à remplacer.
 - **Photos ajoutées après une génération :** elles apparaissent dans la chronologie et comptent à la génération suivante ; les brouillons existants ne changent pas.
-- **Quasi-doublons :** le regroupement est proposé par le système ; un membre peut dissocier deux photos regroupées à tort.
+- **Quasi-doublons :** les copies d'une même image (WhatsApp, recompression) partent à la corbeille après chaque envoi. On garde la mieux datée, puis la plus grande, et elle récupère les votes et souvenirs des copies. Une photo restaurée n'est plus prise pour un doublon. Deux prises visiblement différentes restent, même à quelques secondes d'intervalle. [Décidé le 26 décembre 2026]
 
 ## 9. Laissé au builder
 Cadriciel (proposition : React + Vite et une API Hono dans un Worker, à confirmer), bibliothèque de glisser-déposer et de redimensionnement, bibliothèque de feuilletage, service de géocodage inverse, bibliothèque de lecture EXIF, réglage fin des seuils de la section 5.9, choix exact des modèles Claude (vérifier les identifiants à jour), gestion des photos HEIC sur navigateurs qui ne les lisent pas, schéma exact du document d'album, catalogue des modèles de page et des huit préréglages de style.

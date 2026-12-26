@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import type { PhotoMeta } from '../../shared/types.ts';
 import {
   addPhoto,
+  type Client,
   createAlbum,
   joinAlbum,
   listPhotos,
@@ -30,6 +31,7 @@ describe('envoyer une photo', () => {
         takenAtSource: 'exif',
         sortAt: 1000,
         aiPlaced: 0,
+        keptApart: 0,
         lat: 46.4,
         lng: 11.8,
         width: 2500,
@@ -195,20 +197,47 @@ describe('supprimer et restaurer', () => {
     expect(await listPhotos(papa, album.id)).toEqual([]);
     const trash = (await papa.get(`/api/albums/${album.id}/photos/trash`)).body.photos;
     expect(trash).toEqual([
-      { id, fileName: 'flou.jpg', thumbKey: expect.any(String), deletedAt: expect.any(Number) },
+      {
+        id,
+        fileName: 'flou.jpg',
+        thumbKey: expect.any(String),
+        deletedAt: expect.any(Number),
+        deletedByName: 'Papa',
+        duplicate: 0,
+      },
     ]);
     expect((await lea.get(`/api/albums/${album.id}/photos/trash`)).body.photos).toEqual([]);
     expect((await papa.post(`/api/photos/${id}/restore`)).status).toBe(200);
     expect(await listPhotos(papa, album.id)).toHaveLength(1);
   });
 
-  test("seul l'auteur peut supprimer ou restaurer", async () => {
+  test("tout le groupe peut supprimer ; l'auteur et la personne qui a supprimé peuvent restaurer", async () => {
     const { papa, lea, album } = await trip();
+    const max = await signUp('Max');
+    await joinAlbum(max, album);
     const id = await addPhoto(papa, album.id);
-    const res = await lea.del(`/api/photos/${id}`);
-    expect(res).toMatchObject({ status: 403, body: { error: { code: 'uploader_only' } } });
-    await papa.del(`/api/photos/${id}`);
-    expect((await lea.post(`/api/photos/${id}/restore`)).status).toBe(403);
+    const trashOf = async (client: Client) =>
+      (await client.get(`/api/albums/${album.id}/photos/trash`)).body.photos;
+    expect((await lea.del(`/api/photos/${id}`)).status).toBe(200);
+    expect(await listPhotos(papa, album.id)).toEqual([]);
+    expect(await trashOf(papa)).toMatchObject([{ id, deletedByName: 'Lea', duplicate: 0 }]);
+    expect(await trashOf(lea)).toHaveLength(1);
+    expect(await trashOf(max)).toEqual([]);
+    expect((await max.post(`/api/photos/${id}/restore`)).status).toBe(403);
+    expect((await lea.post(`/api/photos/${id}/restore`)).status).toBe(200);
+    await lea.del(`/api/photos/${id}`);
+    expect((await papa.post(`/api/photos/${id}/restore`)).status).toBe(200);
+  });
+
+  test("une photo supprimée par quelqu'un d'autre ne revient pas quand son auteur la renvoie", async () => {
+    const { papa, lea, album } = await trip();
+    const contentHash = 'b'.repeat(64);
+    const id = await addPhoto(papa, album.id, { contentHash });
+    await lea.del(`/api/photos/${id}`);
+    expect((await papa.get(`/api/albums/${album.id}/photos/hashes`)).body.hashes).toEqual([contentHash]);
+    const again = await papa.post(`/api/albums/${album.id}/photos`, photoForm({ contentHash }));
+    expect(again.body).toEqual({ id, status: 'duplicate' });
+    expect(await listPhotos(papa, album.id)).toEqual([]);
   });
 
   test('une photo supprimée puis renvoyée revient avec ses votes', async () => {

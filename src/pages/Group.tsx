@@ -165,14 +165,18 @@ function Trash({ albumId }: { albumId: string }) {
   return (
     <section>
       <h2>Ta corbeille</h2>
-      <p className="soft small">Seules les photos que tu as supprimées apparaissent ici.</p>
+      <p className="soft small">Les photos que tu as supprimées, et celles que tu as envoyées et que quelqu'un a supprimées.</p>
       <ul className="trash">
         {photos.map((photo) => (
           <li key={photo.id}>
             <img src={photoUrl(photo.thumbKey)} alt="" loading="lazy" />
             <span>
               {photo.fileName}
-              <small className="soft">Encore {count(daysLeft(photo), 'jour')}</small>
+              <small className="soft">
+                {photo.duplicate ? 'Doublon' : photo.deletedByName && `Supprimée par ${photo.deletedByName}`}
+                {(photo.duplicate || photo.deletedByName) && ', '}
+                encore {count(daysLeft(photo), 'jour')}
+              </small>
             </span>
             <button className="button" onClick={() => void restore(photo.id)}>
               <RotateCcw size={18} /> Restaurer

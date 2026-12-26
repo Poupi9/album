@@ -166,7 +166,7 @@ export function UploadStatus({ albumId }: { albumId: string }) {
                   : `${count(done, 'photo ajoutée', 'photos ajoutées')}.`}
             </p>
             {skipped > 0 && (
-              <p className="soft small">{count(skipped, 'photo était déjà là', 'photos étaient déjà là')}.</p>
+              <p className="soft small">{count(skipped, 'photo avait déjà été envoyée', 'photos avaient déjà été envoyées')}.</p>
             )}
             {ignored > 0 && (
               <p className="soft small">

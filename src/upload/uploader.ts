@@ -3,16 +3,12 @@ import { api } from '../api.ts';
 import { arrangePhotos } from '../arrangePhotos.ts';
 import { refreshAlbum, refreshPhotos } from '../data.ts';
 import { guardLeaving } from '../leaveGuard.ts';
+import { removeDuplicates } from '../removeDuplicates.ts';
 import { readExif } from './exif.ts';
 import { resolveDate } from './fileDate.ts';
+import { followUpload } from './followUpload.ts';
 import { prepareInThread } from './imageThread.ts';
 import { UploadQueue } from './queue.ts';
-
-/**
- * Chaque rafraîchissement relit toutes les photos de l'album, et l'offre
- * gratuite de la base limite les lectures par jour : on les espace.
- */
-const REFRESH_EVERY_MS = 60_000;
 
 async function sha256(file: File): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
@@ -63,24 +59,18 @@ function createQueue(albumId: string): UploadQueue<FormData> {
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
 
-  let wasActive = false;
-  let shown = 0;
-  let lastRefresh = 0;
   let sleep: (() => void) | undefined;
-  queue.subscribe(() => {
-    const { active, done } = queue.state;
-    if (active && !wasActive) sleep = keepAwake();
-    if (!active && wasActive) sleep?.();
-    const finished = wasActive && !active;
-    wasActive = active;
-    guardLeaving(`envoi-${albumId}`, active);
-    if (done > shown && (finished || Date.now() - lastRefresh > REFRESH_EVERY_MS)) {
-      lastRefresh = Date.now();
-      shown = done;
-      if (finished) void refreshAlbum(albumId).then(() => arrangePhotos(albumId));
-      else void refreshPhotos(albumId);
-    }
-    if (done < shown) shown = done;
+  followUpload(queue, {
+    active: (active) => {
+      if (active) sleep = keepAwake();
+      else sleep?.();
+      guardLeaving(`envoi-${albumId}`, active);
+    },
+    refresh: () => void refreshPhotos(albumId),
+    finished: () =>
+      void refreshAlbum(albumId)
+        .then(() => removeDuplicates(albumId))
+        .then(() => arrangePhotos(albumId)),
   });
   return queue;
 }
