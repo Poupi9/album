@@ -10,6 +10,8 @@ export default defineConfig(async () => {
         {
           plugins: [
             cloudflareTest({
+              // L'IA est remplacée dans les tests : aucun appel au vrai compte.
+              remoteBindings: false,
               wrangler: { configPath: './wrangler.jsonc' },
               miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
             }),

@@ -2,6 +2,7 @@ import { CalendarClock, ChevronLeft, ChevronRight, Heart, Minus, ThumbsDown, Tra
 import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
+import { isUnplaced } from '../../shared/arrange.ts';
 import type { AlbumDetail, DateSource, Photo, Vote } from '../../shared/types.ts';
 import { photoUrl, useComments, useMe, useMove, useTrash, useVote } from '../data.ts';
 import { count, formatInstant, fromDateInput, toDateInput } from '../format.ts';
@@ -13,7 +14,7 @@ const DATE_NOTES: Record<DateSource, string | null> = {
   exif: null,
   manual: 'Placée à la main.',
   filename: 'Date lue dans le nom du fichier, à vérifier.',
-  file: "Cette photo n'a pas gardé sa date. À vérifier.",
+  file: "Cette photo n'a pas gardé sa date.",
 };
 
 const CHOICES = [
@@ -127,12 +128,14 @@ function Panel({ album, photo }: { album: AlbumDetail; photo: Photo }) {
   const { remove } = useTrash(album.id);
   const [changingDate, setChangingDate] = useState(false);
   const uploader = album.members.find((member) => member.id === photo.uploaderId);
-  const dateNote = DATE_NOTES[photo.takenAtSource];
+  const dateNote = photo.aiPlaced
+    ? "Rangée par l'IA d'après une photo de la même scène, à vérifier."
+    : DATE_NOTES[photo.takenAtSource];
 
   return (
     <aside className="viewer-panel">
       <div>
-        <h2>{formatInstant(photo.sortAt)}</h2>
+        <h2>{isUnplaced(photo) ? 'Sans date' : formatInstant(photo.sortAt)}</h2>
         {uploader && <p className="soft">Envoyée par {uploader.name}</p>}
         {dateNote && <p className="soft small">{dateNote}</p>}
       </div>

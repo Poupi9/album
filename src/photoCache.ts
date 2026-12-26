@@ -1,9 +1,9 @@
 import { byOrder, type Slot } from '../shared/order.ts';
 import type { Photo, Vote } from '../shared/types.ts';
 
-/** La date vient du nom du fichier ou du fichier lui-même : elle peut être fausse. */
+/** Le jour vient du nom du fichier ou de l'IA : il peut être faux. */
 export const isUncertain = (photo: Photo): boolean =>
-  photo.takenAtSource === 'filename' || photo.takenAtSource === 'file';
+  photo.takenAtSource === 'filename' || photo.aiPlaced === 1;
 
 /** Change mon vote dans la liste affichée, sans attendre le serveur. */
 export function applyVote(photos: Photo[], photoId: string, value: Vote | null): Photo[] {
@@ -25,7 +25,7 @@ export function applyMove(photos: Photo[], movedId: string, changed: Slot[]): Ph
       const sortAt = positions.get(photo.id);
       if (sortAt === undefined) return photo;
       return photo.id === movedId
-        ? { ...photo, sortAt, takenAtSource: 'manual' as const }
+        ? { ...photo, sortAt, takenAtSource: 'manual' as const, aiPlaced: 0 as const }
         : { ...photo, sortAt };
     })
     .sort(byOrder);

@@ -1,6 +1,5 @@
-import { env } from 'cloudflare:workers';
-import { afterEach, describe, expect, test } from 'vitest';
-import { ALBUM_PASSWORD, Client, createAlbum, joinAlbum, PASSWORD, signUp } from './helpers.ts';
+import { describe, expect, test } from 'vitest';
+import { ALBUM_PASSWORD, Client, createAlbum, joinAlbum, signUp } from './helpers.ts';
 
 describe('créer un album', () => {
   test('le créateur le voit avec son code, un autre compte ne le voit pas', async () => {
@@ -130,20 +129,5 @@ describe('droits', () => {
       expect((await client.get(`/api/albums/${album.id}`)).status).toBe(404);
     }
     expect((await joinAlbum(lea, album)).status).toBe(401);
-  });
-});
-
-describe('inscriptions fermées', () => {
-  afterEach(() => {
-    delete env.SIGNUP_CODE;
-  });
-
-  test("un code d'invitation d'album suffit pour créer un compte", async () => {
-    const album = await createAlbum(await signUp('Papa'));
-    env.SIGNUP_CODE = 'famille-2026';
-    const body = { email: 'lea@exemple.fr', name: 'Léa', password: PASSWORD };
-    expect((await new Client().post('/api/auth/signup', { ...body, code: 'ZZZZZZZZ' })).status).toBe(403);
-    const res = await new Client().post('/api/auth/signup', { ...body, code: album.inviteCode.toLowerCase() });
-    expect(res.status).toBe(201);
   });
 });

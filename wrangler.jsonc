@@ -19,6 +19,8 @@
     }
   ],
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "album-photos" }],
+  // Compare les photos pour ranger celles qui n'ont plus de date.
+  "ai": { "binding": "AI", "remote": true },
   "vars": { "IMAGE_BASE_URL": "/img" },
   "triggers": { "crons": ["0 3 * * *"] },
   "observability": { "enabled": true }

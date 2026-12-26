@@ -1,8 +1,11 @@
+import { Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'wouter';
+import { isUnplaced } from '../../shared/arrange.ts';
 import { dayOf } from '../../shared/days.ts';
 import { placePhoto } from '../../shared/order.ts';
 import type { AlbumDetail, Comment } from '../../shared/types.ts';
+import { arrangePhotos, undoArrange, useArranging } from '../arrangePhotos.ts';
 import { showMove, useComments, useMove, usePhotos } from '../data.ts';
 import { count, formatDateRange } from '../format.ts';
 import { isUncertain } from '../photoCache.ts';
@@ -60,11 +63,18 @@ export function Album({ album }: { album: AlbumDetail }) {
   );
 
   const uncertain = useMemo(() => all?.filter(isUncertain) ?? [], [all]);
+  const unplaced = useMemo(() => all?.filter(isUnplaced) ?? [], [all]);
+  // Le même ordre que la page, pour passer d'une photo à l'autre dans la visionneuse.
+  const ordered = useMemo(
+    () => [...(all?.filter((photo) => !isUnplaced(photo)) ?? []), ...unplaced],
+    [all, unplaced],
+  );
+  const arranging = useArranging(album.id);
   const filtered = onlyUncertain && uncertain.length > 0;
 
   if (photos.isPending) return <Loading />;
   if (photos.isLoadingError) return <Failure error={photos.error} retry={() => void photos.refetch()} />;
-  const shown = filtered ? uncertain : photos.data;
+  const shown = filtered ? uncertain : ordered;
 
   return (
     <main className="page wide">
@@ -95,6 +105,30 @@ export function Album({ album }: { album: AlbumDetail }) {
             </div>
             <AddPhotos albumId={album.id} primary />
           </header>
+          {unplaced.length > 0 && !filtered && (
+            <div className="notice">
+              <p className="numbers" role="status">
+                {arranging
+                  ? `L'IA regarde les photos : ${arranging.done} sur ${arranging.total || photos.data.length}. Garde cette page ouverte.`
+                  : `${count(unplaced.length, "photo n'a", "photos n'ont")} pas de date.`}
+              </p>
+              <div className="row">
+                <button
+                  className="button"
+                  onClick={() => document.getElementById('sans-date')?.scrollIntoView()}
+                >
+                  Les voir
+                </button>
+                <button
+                  className="button"
+                  disabled={arranging !== null}
+                  onClick={() => void arrangePhotos(album.id)}
+                >
+                  <Sparkles size={18} /> Ranger avec l'IA
+                </button>
+              </div>
+            </div>
+          )}
           {uncertain.length > 0 && (
             <div className="notice">
               <p>
@@ -102,9 +136,16 @@ export function Album({ album }: { album: AlbumDetail }) {
                   ? 'Ouvre une photo pour corriger sa date.'
                   : `${count(uncertain.length, 'photo a une date', 'photos ont une date')} à vérifier.`}
               </p>
-              <button className="button" onClick={() => setOnlyUncertain(!filtered)}>
-                {filtered ? 'Tout afficher' : 'Les voir'}
-              </button>
+              <div className="row">
+                {filtered && uncertain.some((photo) => photo.aiPlaced) && (
+                  <button className="button" onClick={() => void undoArrange(album.id)}>
+                    Annuler le rangement de l'IA
+                  </button>
+                )}
+                <button className="button" onClick={() => setOnlyUncertain(!filtered)}>
+                  {filtered ? 'Tout afficher' : 'Les voir'}
+                </button>
+              </div>
             </div>
           )}
           <Timeline

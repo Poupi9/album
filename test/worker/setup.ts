@@ -5,7 +5,7 @@ import { beforeEach } from 'vitest';
 await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 
 const TABLES = [
-  'comments', 'votes', 'photos', 'memberships', 'albums', 'login_attempts', 'sessions', 'users',
+  'photo_vectors', 'comments', 'votes', 'photos', 'memberships', 'albums', 'login_attempts', 'sessions', 'users',
 ];
 
 // Chaque test part d'une base vide, quel que soit l'ordre des fichiers.

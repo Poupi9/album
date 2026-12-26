@@ -2,6 +2,7 @@ import {
   MutationCache,
   QueryCache,
   QueryClient,
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -101,8 +102,8 @@ export const useAlbum = (id: string) =>
     queryFn: async () => (await api.get<{ album: AlbumDetail }>(`/albums/${id}`)).album,
   });
 
-export const usePhotos = (albumId: string) =>
-  useQuery({
+const photosQuery = (albumId: string) =>
+  queryOptions({
     queryKey: keys.photos(albumId),
     queryFn: async () => {
       const { outbox } = albumVotes(albumId);
@@ -119,6 +120,12 @@ export const usePhotos = (albumId: string) =>
       return outbox.apply(all, since);
     },
   });
+
+export const usePhotos = (albumId: string) => useQuery(photosQuery(albumId));
+
+/** La liste à jour, relue au serveur. */
+export const fetchPhotos = (albumId: string): Promise<Photo[]> =>
+  queryClient.fetchQuery({ ...photosQuery(albumId), staleTime: 0 });
 
 /** Montre les photos qui viennent d'arriver, sans recalculer les compteurs. */
 export async function refreshPhotos(albumId: string): Promise<void> {

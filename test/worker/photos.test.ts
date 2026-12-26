@@ -29,6 +29,7 @@ describe('envoyer une photo', () => {
         takenAt: 1000,
         takenAtSource: 'exif',
         sortAt: 1000,
+        aiPlaced: 0,
         lat: 46.4,
         lng: 11.8,
         width: 2500,

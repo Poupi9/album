@@ -2,7 +2,7 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import { INVITE_ALPHABET, INVITE_LENGTH, normalizeInviteCode } from '../shared/invite.ts';
 import { type AlbumDetail, type AlbumSummary, type Member, type Role, THEMES } from '../shared/types.ts';
-import { assertNotBlocked, recordFailure } from './attempts.ts';
+import { assertNotBlocked, recordAttempt } from './attempts.ts';
 import { type AlbumRow, type App, fail, readJson } from './http.ts';
 import { hashPassword, verifyPassword } from './password.ts';
 
@@ -181,7 +181,7 @@ export const albums = new Hono<App>()
       .bind(normalizeInviteCode(body.code))
       .first<{ id: string; password_hash: string }>();
     if (!album || !(await verifyPassword(body.password, album.password_hash))) {
-      await recordFailure(c.env.DB, key);
+      await recordAttempt(c.env.DB, key);
       fail(401, 'bad_invite', "Code ou mot de passe d'album incorrect.");
     }
     await c.env.DB.prepare(

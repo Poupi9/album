@@ -39,15 +39,9 @@ npm run deploy
 
 La commande construit le site, prépare la base, puis publie. C'est aussi la commande à relancer après chaque modification. Cloudflare crée lui-même l'adresse et le certificat ; la première fois, ça peut demander quelques minutes.
 
-## 4. Choisir le code d'inscription
+## 4. Qui peut s'inscrire
 
-Sans lui, personne ne peut créer de compte : c'est voulu, sinon n'importe qui pourrait remplir ton stockage.
-
-```bash
-npx wrangler secret put SIGNUP_CODE
-```
-
-Choisis un code long, une phrase par exemple, et garde-le pour toi. Il te sert à créer ton propre compte, dans le champ « Code d'invitation ». Ta famille n'en a pas besoin : le lien d'invitation d'un album suffit.
+Tout le monde peut créer un compte, sans code. Un compte neuf ne voit aucun album : pour entrer dans un album, il faut toujours son code d'invitation et son mot de passe. Les créations de compte sont limitées à dix par quart d'heure et par connexion internet.
 
 ## 5. À vérifier au premier essai
 
@@ -79,6 +73,8 @@ Tant que tu restes sous ces quantités, rien. Chiffres relevés dans la document
 | Demandes au site | 100 000 par jour | Une page de l'album en demande une dizaine, plus une par photo affichée pour la première fois |
 | Lignes lues dans la base (D1) | 5 millions par jour | Environ 80 visites complètes par jour avec un seul album de 2 000 photos triées par quatre personnes (mesuré : 62 000 lignes par visite). Chaque autre album de cette taille ajoute 28 000 lignes par passage sur la page d'accueil |
 | Lignes écrites dans la base (D1) | 100 000 par jour | Bien plus qu'une journée de tri à cinq |
+
+L'IA qui range les photos sans date (Workers AI) a son propre quota gratuit de 10 000 « neurones » par jour. Lire un album de 691 photos en demande une trentaine (mesuré), et chaque photo n'est lue qu'une fois.
 
 Deux choses à savoir :
 

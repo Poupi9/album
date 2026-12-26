@@ -48,6 +48,15 @@
   margin-bottom: 16px;
 }
 
+/* Assez haut pour ne pas passer sous la barre de l'album. */
+#sans-date {
+  scroll-margin-top: 80px;
+}
+
+.unplaced-help {
+  margin-bottom: 12px;
+}
+
 .day-photos {
   --row: clamp(110px, 20vw, 210px);
   display: flex;

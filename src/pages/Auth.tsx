@@ -10,7 +10,6 @@ export function Auth({ mode }: { mode: 'login' | 'signup' }) {
   const next = safeNext(search.get('suite'));
   const query = search.size > 0 ? `?${search}` : '';
   const invited = next.startsWith('/rejoindre/');
-  const code = search.get('code') ?? (invited ? next.split('/')[2] : '') ?? '';
 
   const connect = async (values: Record<string, string>) => {
     await api.post(`/auth/${mode}`, values);
@@ -62,16 +61,6 @@ export function Auth({ mode }: { mode: 'login' | 'signup' }) {
           hint={mode === 'signup' && '8 caractères au minimum.'}
           required
         />
-        {mode === 'signup' && (
-          <Field
-            label="Code d'invitation"
-            name="code"
-            defaultValue={code}
-            autoComplete="off"
-            autoCapitalize="characters"
-            hint="Il se trouve dans le message que tu as reçu."
-          />
-        )}
       </Form>
     </main>
   );

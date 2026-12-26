@@ -4,6 +4,7 @@ import { dayBounds, dayOf } from '../shared/days.ts';
 import { placePhoto, type Slot } from '../shared/order.ts';
 import type { Photo, TrashedPhoto } from '../shared/types.ts';
 import { findMembership, requireMember } from './albums.ts';
+import { arrangement } from './arrange.ts';
 import { type App, fail, parse, type PhotoRow, readJson } from './http.ts';
 
 const PAGE_SIZE = 500;
@@ -94,11 +95,12 @@ async function setDeletedAt(c: Context<App>, value: number | null): Promise<void
 /** Monté sous /api/albums/:albumId/photos */
 export const albumPhotos = new Hono<App>()
   .use(requireMember)
+  .route('/', arrangement)
   .get('/', async (c) => {
     const [sortAt, id] = parseCursor(c.req.query('cursor'));
     const { results } = await c.env.DB.prepare(
       `SELECT p.id, p.uploader_id AS uploaderId, p.file_name AS fileName, p.taken_at AS takenAt,
-         p.taken_at_source AS takenAtSource, p.sort_at AS sortAt, p.lat, p.lng, p.width, p.height,
+         p.taken_at_source AS takenAtSource, p.sort_at AS sortAt, p.ai_placed AS aiPlaced, p.lat, p.lng, p.width, p.height,
          p.album_key AS albumKey, p.thumb_key AS thumbKey, p.phash,
          COUNT(CASE WHEN v.value = 1 THEN 1 END) AS likes,
          COUNT(CASE WHEN v.value = -1 THEN 1 END) AS dislikes,
@@ -155,7 +157,7 @@ export const albumPhotos = new Hono<App>()
       // Le même fichier peut être mieux lu qu'au premier envoi. Une date
       // corrigée à la main reste prioritaire.
       await c.env.DB.prepare(
-        `UPDATE photos SET deleted_at = NULL, lat = ?1, lng = ?2,
+        `UPDATE photos SET deleted_at = NULL, ai_placed = 0, lat = ?1, lng = ?2,
            taken_at = CASE taken_at_source WHEN 'manual' THEN taken_at ELSE ?3 END,
            sort_at = CASE taken_at_source WHEN 'manual' THEN sort_at ELSE ?3 END,
            taken_at_source = CASE taken_at_source WHEN 'manual' THEN 'manual' ELSE ?4 END
@@ -254,7 +256,7 @@ export const photos = new Hono<App>()
         ...changed.map((slot) =>
           c.env.DB.prepare('UPDATE photos SET sort_at = ? WHERE id = ?').bind(slot.sortAt, slot.id),
         ),
-        c.env.DB.prepare("UPDATE photos SET taken_at_source = 'manual' WHERE id = ?").bind(photo.id),
+        c.env.DB.prepare("UPDATE photos SET taken_at_source = 'manual', ai_placed = 0 WHERE id = ?").bind(photo.id),
       ]);
     }
     return c.json({ changed });

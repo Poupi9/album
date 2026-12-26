@@ -1,5 +1,6 @@
 import { CalendarClock, Heart, MessageCircle } from 'lucide-react';
 import { type CSSProperties, memo, useMemo, useRef, useState } from 'react';
+import { isUnplaced } from '../../shared/arrange.ts';
 import { formatDay, groupByDay, withNoteDays } from '../../shared/days.ts';
 import type { Comment, Photo } from '../../shared/types.ts';
 import { photoUrl } from '../data.ts';
@@ -16,7 +17,7 @@ const Tile = memo(function Tile({ photo, onOpen }: { photo: Photo; onOpen: (id: 
       className="tile"
       data-photo={photo.id}
       style={{ '--ratio': photo.width / photo.height } as CSSProperties}
-      aria-label={`Photo du ${formatInstant(photo.sortAt)}`}
+      aria-label={isUnplaced(photo) ? 'Photo sans date' : `Photo du ${formatInstant(photo.sortAt)}`}
       onClick={() => onOpen(photo.id)}
     >
       <img src={photoUrl(photo.thumbKey)} alt="" loading="lazy" decoding="async" draggable={false} />
@@ -99,9 +100,14 @@ export const Timeline = memo(function Timeline({
     return byDay;
   }, [notes]);
   const days = useMemo(
-    () => withNoteDays(groupByDay(photos), notes.flatMap(({ day }) => day ?? [])),
+    () =>
+      withNoteDays(
+        groupByDay(photos.filter((photo) => !isUnplaced(photo))),
+        notes.flatMap(({ day }) => day ?? []),
+      ),
     [photos, notes],
   );
+  const unplaced = useMemo(() => photos.filter(isUnplaced), [photos]);
   return (
     <div ref={root}>
       {days.map(({ day, photos: dayPhotos }) => (
@@ -114,6 +120,22 @@ export const Timeline = memo(function Timeline({
           onOpen={onOpen}
         />
       ))}
+      {unplaced.length > 0 && (
+        <section className="day" id="sans-date">
+          <header>
+            <h2>Sans date</h2>
+            <span className="soft small numbers">{count(unplaced.length, 'photo')}</span>
+          </header>
+          <p className="soft small unplaced-help">
+            Glisse une photo dans la bonne journée, ou ouvre-la pour choisir sa date.
+          </p>
+          <div className="day-photos">
+            {unplaced.map((photo) => (
+              <Tile key={photo.id} photo={photo} onOpen={onOpen} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 });

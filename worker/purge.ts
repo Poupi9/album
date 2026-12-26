@@ -34,6 +34,7 @@ export async function purge(env: Pick<Env, 'DB' | 'PHOTOS'>, now: number): Promi
     await env.DB.batch([
       env.DB.prepare(`DELETE FROM votes WHERE photo_id ${inIds}`).bind(ids),
       env.DB.prepare(`DELETE FROM comments WHERE photo_id ${inIds}`).bind(ids),
+      env.DB.prepare(`DELETE FROM photo_vectors WHERE photo_id ${inIds}`).bind(ids),
       env.DB.prepare(`DELETE FROM photos WHERE id ${inIds}`).bind(ids),
     ]);
   }

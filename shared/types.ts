@@ -62,6 +62,8 @@ export interface Photo {
   takenAt: number;
   takenAtSource: DateSource;
   sortAt: number;
+  /** 1 : le jour a été choisi par l'IA, à vérifier. */
+  aiPlaced: 0 | 1;
   lat: number | null;
   lng: number | null;
   width: number;

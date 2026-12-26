@@ -25,7 +25,7 @@ Une application web où un petit groupe (4 à 5 personnes) crée ensemble l'albu
 
 **Non-objectifs (première version)**
 - Pas de commande ni de livraison d'impression intégrées. [Décidé]
-- Pas de réparation des dates par l'IA. Quand une photo a perdu sa date de prise de vue (envoi par WhatsApp), on utilise un repli simple (voir 5.2), la photo est marquée « date incertaine » et se replace par glisser-déposer. [Décidé : correction manuelle ; mon choix : repli et marque]
+- Dates perdues (envoi par WhatsApp) : l'IA compare la photo aux photos datées de l'album et la range seulement si la scène est reconnue sans hésitation. Le jour choisi est marqué « à vérifier » et tout le rangement s'annule. Les autres restent en bas, dans « Sans date », et se placent à la main. [Décidé le 26 décembre 2026, remplace la correction manuelle seule]
 - Pas de génération d'images par IA : l'IA trie, regroupe, rédige et met en page. [Mon choix]
 - Pas de multi-organisation, de facturation ni de pages publiques.
 - Pas d'application mobile native ; le site doit rester utilisable sur téléphone pour l'envoi, le tri, le vote et la lecture. [Mon choix]

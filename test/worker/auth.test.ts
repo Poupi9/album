@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { afterEach, describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { hashPassword, verifyPassword } from '../../worker/password.ts';
 import { Client, PASSWORD, signUp } from './helpers.ts';
 
@@ -121,31 +121,16 @@ describe('session', () => {
   });
 });
 
-describe('inscriptions fermées', () => {
-  afterEach(() => {
-    delete env.SIGNUP_CODE;
-  });
-
-  test('exige le code quand il est défini', async () => {
-    env.SIGNUP_CODE = 'famille-2026';
-    const without = await new Client().post('/api/auth/signup', account);
-    expect(without.status).toBe(403);
-    expect(without.body.error.code).toBe('signup_closed');
-    const withCode = await new Client().post('/api/auth/signup', { ...account, code: 'famille-2026' });
-    expect(withCode.status).toBe(201);
-  });
-
-  test('un site en ligne sans code défini refuse les inscriptions', async () => {
+describe('inscriptions libres', () => {
+  test('un site en ligne accepte une inscription sans code', async () => {
     const online = new Client('https://album.exemple.fr');
-    const res = await online.post('/api/auth/signup', { ...account, code: 'au-hasard' });
-    expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe('signup_closed');
+    expect((await online.post('/api/auth/signup', account)).status).toBe(201);
   });
 
-  test('dix mauvais codes bloquent les suivants, même le bon', async () => {
-    env.SIGNUP_CODE = 'famille-2026';
-    const send = (code: string) => new Client().post('/api/auth/signup', { ...account, code });
-    for (let i = 0; i < 10; i++) expect((await send(`essai-${i}`)).status).toBe(403);
-    expect((await send('famille-2026')).status).toBe(429);
+  test('dix comptes créés de suite depuis la même connexion bloquent le suivant', async () => {
+    const send = (n: number) =>
+      new Client().post('/api/auth/signup', { ...account, email: `compte${n}@exemple.fr` });
+    for (let n = 0; n < 10; n++) expect((await send(n)).status).toBe(201);
+    expect((await send(10)).status).toBe(429);
   });
 });

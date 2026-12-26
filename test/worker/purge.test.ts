@@ -19,6 +19,7 @@ test('efface pour de bon après 30 jours, images comprises, mais pas avant', asy
     .bind(old)
     .first<{ album_key: string; thumb_key: string }>();
   await env.DB.prepare('INSERT INTO votes VALUES (?, ?, 1, 0)').bind(old, lea.id).run();
+  await env.DB.prepare("INSERT INTO photo_vectors VALUES (?, 'AA==')").bind(old).run();
   await env.DB.prepare('UPDATE photos SET deleted_at = ? WHERE id = ?').bind(now - 31 * DAY, old).run();
   await env.DB.prepare('UPDATE photos SET deleted_at = ? WHERE id = ?').bind(now - 29 * DAY, recent).run();
 
@@ -29,6 +30,7 @@ test('efface pour de bon après 30 jours, images comprises, mais pas avant', asy
   expect(await env.PHOTOS.head(keys!.album_key)).toBeNull();
   expect(await env.PHOTOS.head(keys!.thumb_key)).toBeNull();
   expect(await count('votes')).toBe(0);
+  expect(await count('photo_vectors')).toBe(0);
   const [visible] = await listPhotos(papa, album.id);
   expect(await env.PHOTOS.head(visible!.albumKey)).not.toBeNull();
 });

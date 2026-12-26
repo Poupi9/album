@@ -64,7 +64,8 @@ export function useReorder(container: RefObject<HTMLElement | null>, options: Op
       const hit = document.elementFromPoint(current.x, current.y);
       const day = hit && root.contains(hit) ? hit.closest('[data-day]') : null;
       const tiles = day ? tilesOf(day) : [];
-      const direct = hit?.closest<HTMLElement>('[data-photo]');
+      // Hors d'une journée (photos sans date), il n'y a pas de place à prendre.
+      const direct = day && hit?.closest<HTMLElement>('[data-photo]');
       const anchor =
         direct ??
         tiles[nearestIndex(tiles.map((tile) => tile.getBoundingClientRect()), current.x, current.y)];

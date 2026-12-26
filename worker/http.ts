@@ -7,9 +7,8 @@ import type { DateSource, Role, Theme, User } from '../shared/types.ts';
 export interface Env {
   DB: D1Database;
   PHOTOS: R2Bucket;
+  AI: Ai;
   IMAGE_BASE_URL: string;
-  /** Le code à donner (ou une invitation) pour créer un compte. Obligatoire en ligne. */
-  SIGNUP_CODE?: string;
 }
 
 export interface AlbumRow {

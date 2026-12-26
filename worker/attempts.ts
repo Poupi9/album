@@ -13,6 +13,6 @@ export async function assertNotBlocked(db: D1Database, key: string): Promise<voi
   }
 }
 
-export async function recordFailure(db: D1Database, key: string): Promise<void> {
+export async function recordAttempt(db: D1Database, key: string): Promise<void> {
   await db.prepare('INSERT INTO login_attempts (key, at) VALUES (?, ?)').bind(key, Date.now()).run();
 }

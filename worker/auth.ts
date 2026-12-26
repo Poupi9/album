@@ -1,10 +1,8 @@
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
-import { isLocalHost } from '../shared/host.ts';
-import { normalizeInviteCode } from '../shared/invite.ts';
 import type { User } from '../shared/types.ts';
-import { assertNotBlocked, recordFailure } from './attempts.ts';
+import { assertNotBlocked, recordAttempt } from './attempts.ts';
 import { type App, fail, readJson } from './http.ts';
 import { hashPassword, verifyPassword } from './password.ts';
 
@@ -21,7 +19,6 @@ const signupBody = z.object({
   email,
   name: z.string().trim().min(1, 'Indique ton prénom.').max(60),
   password: z.string().min(8, 'Le mot de passe doit faire au moins 8 caractères.').max(200),
-  code: z.string().max(100).optional(),
 });
 const loginBody = z.object({ email, password: z.string().max(200) });
 
@@ -47,27 +44,6 @@ async function openSession(c: Context<App>, userId: string): Promise<void> {
   });
 }
 
-/**
- * Le site est public : sans ce filtre, n'importe qui pourrait remplir le
- * stockage. Un site en ligne sans code défini reste donc fermé.
- */
-async function assertSignupAllowed(c: Context<App>, code: string | undefined): Promise<void> {
-  const expected = c.env.SIGNUP_CODE;
-  if (!expected && isLocalHost(new URL(c.req.url).hostname)) return;
-  const attempts = `signup:${c.req.header('cf-connecting-ip') ?? 'local'}`;
-  await assertNotBlocked(c.env.DB, attempts);
-  if (expected && code?.trim() === expected) return;
-  const invitation = code
-    ? await c.env.DB.prepare('SELECT 1 FROM albums WHERE invite_code = ? AND deleted_at IS NULL')
-        .bind(normalizeInviteCode(code))
-        .first()
-    : null;
-  if (!invitation) {
-    await recordFailure(c.env.DB, attempts);
-    fail(403, 'signup_closed', "Il faut un code d'invitation pour créer un compte.");
-  }
-}
-
 export const requireUser: MiddlewareHandler<App> = async (c, next) => {
   const token = getCookie(c, COOKIE);
   const user = token
@@ -87,7 +63,10 @@ export const requireUser: MiddlewareHandler<App> = async (c, next) => {
 export const auth = new Hono<App>()
   .post('/signup', async (c) => {
     const body = await readJson(c, signupBody);
-    await assertSignupAllowed(c, body.code);
+    // Le site est public : on freine la création de comptes en série.
+    const attempts = `signup:${c.req.header('cf-connecting-ip') ?? 'local'}`;
+    await assertNotBlocked(c.env.DB, attempts);
+    await recordAttempt(c.env.DB, attempts);
     const user: User = { id: crypto.randomUUID(), email: body.email, name: body.name };
     const inserted = await c.env.DB.prepare(
       `INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)
@@ -109,7 +88,7 @@ export const auth = new Hono<App>()
       .bind(body.email)
       .first<User & { password_hash: string }>();
     if (!row || !(await verifyPassword(body.password, row.password_hash))) {
-      await recordFailure(c.env.DB, key);
+      await recordAttempt(c.env.DB, key);
       fail(401, 'bad_credentials', 'E-mail ou mot de passe incorrect.');
     }
     await openSession(c, row.id);
