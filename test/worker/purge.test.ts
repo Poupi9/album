@@ -38,7 +38,7 @@ test('efface pour de bon après 30 jours, images comprises, mais pas avant', asy
 test("un album supprimé depuis 31 jours s'efface en entier", async () => {
   const { papa, album } = await trip();
   await addPhoto(papa, album.id);
-  await env.DB.prepare("INSERT INTO comments VALUES ('c', ?, NULL, '2026-07-15', ?, 'Beau jour', 0)")
+  await env.DB.prepare("INSERT INTO comments (id, album_id, photo_id, day, user_id, text, created_at) VALUES ('c', ?, NULL, '2026-07-15', ?, 'Beau jour', 0)")
     .bind(album.id, papa.id)
     .run();
   await env.DB.prepare('UPDATE albums SET deleted_at = ?').bind(now - 31 * DAY).run();

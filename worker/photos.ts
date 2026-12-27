@@ -1,8 +1,9 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
+import { isUnplaced } from '../shared/arrange.ts';
 import { dayBounds, dayOf } from '../shared/days.ts';
-import { placePhoto, type Slot } from '../shared/order.ts';
-import type { Photo, TrashedPhoto } from '../shared/types.ts';
+import { placeInDay, placePhotos, type Slot } from '../shared/order.ts';
+import type { DateSource, Photo, TrashedPhoto } from '../shared/types.ts';
 import { findMembership, requireMember } from './albums.ts';
 import { arrangement } from './arrange.ts';
 import { duplicates } from './duplicates.ts';
@@ -26,9 +27,23 @@ const metaSchema = z.object({
   height: z.number().int().positive().max(20_000),
 });
 
+const MIN_TIME = Date.UTC(1900, 0, 1);
+const MAX_TIME = Date.UTC(2100, 0, 1);
+
+const spot = z.object({ anchorId: z.string(), side: z.enum(['before', 'after']) });
 const moveBody = z.union([
-  z.object({ anchorId: z.string(), side: z.enum(['before', 'after']) }),
-  z.object({ at: z.number().int().min(Date.UTC(1900, 0, 1)).max(Date.UTC(2100, 0, 1)) }),
+  spot,
+  z.object({ at: z.number().int().min(MIN_TIME).max(MAX_TIME) }),
+]);
+
+const ids = z.array(z.string()).min(1).max(5000);
+const day = z.iso.date().refine((value) => {
+  const [start] = dayBounds(value);
+  return start >= MIN_TIME && start <= MAX_TIME;
+});
+const moveTogetherBody = z.union([
+  spot.extend({ ids }),
+  z.object({ ids, day }, "Cette date n'existe pas."),
 ]);
 
 /** Les adresses d'images sont publiques : le nom doit être impossible à deviner. */
@@ -61,6 +76,34 @@ function parseCursor(cursor: string | undefined): [number, string] {
   return [Number(match[1]), match[2]!];
 }
 
+type DaySlot = Slot & { source: DateSource; aiPlaced: 0 | 1 };
+
+async function slotsOf(db: D1Database, albumId: string, day: string): Promise<DaySlot[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, sort_at AS sortAt, taken_at_source AS source, ai_placed AS aiPlaced FROM photos
+       WHERE album_id = ? AND deleted_at IS NULL AND sort_at BETWEEN ? AND ?`,
+    )
+    .bind(albumId, ...dayBounds(day))
+    .all<DaySlot>();
+  return results;
+}
+
+/** Les positions à changer pour poser ces photos, dans cet ordre, à côté d'une autre. */
+async function findSpot(
+  db: D1Database,
+  albumId: string,
+  ids: string[],
+  { anchorId, side }: z.infer<typeof spot>,
+): Promise<Slot[]> {
+  const anchor = await db
+    .prepare('SELECT sort_at FROM photos WHERE id = ? AND album_id = ? AND deleted_at IS NULL')
+    .bind(anchorId, albumId)
+    .first<{ sort_at: number }>();
+  if (!anchor) fail(404, 'not_found', "La photo voisine n'est plus là. Recharge la page.");
+  return placePhotos(await slotsOf(db, albumId, dayOf(anchor.sort_at)), ids, anchorId, side);
+}
+
 function photoGuard(state: 'live' | 'deleted'): MiddlewareHandler<App> {
   return async (c, next) => {
     const photo = await c.env.DB.prepare('SELECT * FROM photos WHERE id = ?')
@@ -85,6 +128,45 @@ export const albumPhotos = new Hono<App>()
   .use(requireMember)
   .route('/', arrangement)
   .route('/', duplicates)
+  .post('/move', async (c) => {
+    const target = await readJson(c, moveTogetherBody);
+    const albumId = c.get('album').id;
+    const { results } = await c.env.DB.prepare(
+      `SELECT id FROM photos
+       WHERE id IN (SELECT value FROM json_each(?)) AND album_id = ? AND deleted_at IS NULL`,
+    )
+      .bind(JSON.stringify(target.ids), albumId)
+      .all<{ id: string }>();
+    const live = new Set(results.map((row) => row.id));
+    let moved = target.ids.filter((id) => live.has(id));
+    let changed: Slot[];
+    if ('day' in target) {
+      const slots = await slotsOf(c.env.DB, albumId, target.day);
+      // Une photo déjà rangée dans cette journée garde sa place.
+      const settled = new Set(
+        slots
+          .filter(({ source, aiPlaced }) => !isUnplaced({ takenAtSource: source, aiPlaced }))
+          .map(({ id }) => id),
+      );
+      moved = moved.filter((id) => !settled.has(id));
+      changed = placeInDay(slots, moved, target.day);
+    } else {
+      changed = await findSpot(c.env.DB, albumId, moved, target);
+    }
+    if (changed.length > 0) {
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          `UPDATE photos SET sort_at = json_extract(slot.value, '$.sortAt')
+           FROM json_each(?) AS slot WHERE photos.id = json_extract(slot.value, '$.id')`,
+        ).bind(JSON.stringify(changed)),
+        c.env.DB.prepare(
+          `UPDATE photos SET taken_at_source = 'manual', ai_placed = 0
+           WHERE id IN (SELECT value FROM json_each(?))`,
+        ).bind(JSON.stringify(moved)),
+      ]);
+    }
+    return c.json({ changed });
+  })
   .get('/', async (c) => {
     const [sortAt, id] = parseCursor(c.req.query('cursor'));
     const { results } = await c.env.DB.prepare(
@@ -94,7 +176,7 @@ export const albumPhotos = new Hono<App>()
          p.album_key AS albumKey, p.thumb_key AS thumbKey, p.phash,
          COUNT(CASE WHEN v.value = 1 THEN 1 END) AS likes,
          COUNT(CASE WHEN v.value = -1 THEN 1 END) AS dislikes,
-         (SELECT COUNT(*) FROM comments WHERE photo_id = p.id) AS commentCount,
+         (SELECT COUNT(DISTINCT COALESCE(group_id, id)) FROM comments WHERE photo_id = p.id) AS commentCount,
          MAX(CASE WHEN v.user_id = ? THEN v.value END) AS myVote
        FROM photos p LEFT JOIN votes v ON v.photo_id = p.id
        WHERE p.album_id = ? AND p.deleted_at IS NULL AND (p.sort_at, p.id) > (?, ?)
@@ -248,19 +330,7 @@ export const photos = new Hono<App>()
     if ('at' in body) {
       changed = [{ id: photo.id, sortAt: body.at }];
     } else {
-      const anchor = await c.env.DB.prepare(
-        'SELECT sort_at FROM photos WHERE id = ? AND album_id = ? AND deleted_at IS NULL',
-      )
-        .bind(body.anchorId, photo.album_id)
-        .first<{ sort_at: number }>();
-      if (!anchor) fail(404, 'not_found', "La photo voisine n'est plus là. Recharge la page.");
-      const day = await c.env.DB.prepare(
-        `SELECT id, sort_at AS sortAt FROM photos
-         WHERE album_id = ? AND deleted_at IS NULL AND sort_at BETWEEN ? AND ?`,
-      )
-        .bind(photo.album_id, ...dayBounds(dayOf(anchor.sort_at)))
-        .all<Slot>();
-      changed = placePhoto(day.results, photo.id, body.anchorId, body.side);
+      changed = await findSpot(c.env.DB, photo.album_id, [photo.id], body);
     }
     if (changed.length > 0) {
       await c.env.DB.batch([

@@ -44,6 +44,9 @@ export const duplicates = new Hono<App>()
           `UPDATE comments SET photo_id = ${keep} ${from} WHERE comments.photo_id = ${remove}`,
         ).bind(json),
         c.env.DB.prepare(
+          `UPDATE albums SET cover_photo_id = ${keep} ${from} WHERE albums.cover_photo_id = ${remove}`,
+        ).bind(json),
+        c.env.DB.prepare(
           `UPDATE photos SET deleted_at = ?, deleted_by = ?, duplicate_of = ${keep} ${from}
            WHERE photos.id = ${remove} AND photos.deleted_at IS NULL`,
         ).bind(Date.now(), c.get('user').id, json),

@@ -65,6 +65,9 @@ export function Albums() {
           <p className="soft">
             Crée un album, invite ceux qui étaient là, et chacun y dépose ses photos.
           </p>
+          <p className="soft">
+            Tu as reçu une invitation ? Ouvre le lien du message : il te mène directement dans l'album.
+          </p>
           {actions}
         </div>
       ) : (

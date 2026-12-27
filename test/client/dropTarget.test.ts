@@ -29,13 +29,13 @@ describe('nearestIndex', () => {
 
 test('isSameSpot : reposer la photo où elle était ne change rien', () => {
   const day = ['a', 'b', 'c'];
-  expect(isSameSpot(day, 'b', 'b', 'before')).toBe(true);
-  expect(isSameSpot(day, 'b', 'a', 'after')).toBe(true);
-  expect(isSameSpot(day, 'b', 'c', 'before')).toBe(true);
-  expect(isSameSpot(day, 'b', 'a', 'before')).toBe(false);
-  expect(isSameSpot(day, 'b', 'c', 'after')).toBe(false);
+  expect(isSameSpot(day, ['b'], 'b', 'before')).toBe(true);
+  expect(isSameSpot(day, ['b'], 'a', 'after')).toBe(true);
+  expect(isSameSpot(day, ['b'], 'c', 'before')).toBe(true);
+  expect(isSameSpot(day, ['b'], 'a', 'before')).toBe(false);
+  expect(isSameSpot(day, ['b'], 'c', 'after')).toBe(false);
   // La photo vient d'une autre journée : c'est toujours un vrai déplacement.
-  expect(isSameSpot(day, 'z', 'c', 'after')).toBe(false);
+  expect(isSameSpot(day, ['z'], 'c', 'after')).toBe(false);
 });
 
 test('scrollSpeed : défile seulement près des bords, de plus en plus vite', () => {
@@ -46,4 +46,14 @@ test('scrollSpeed : défile seulement près des bords, de plus en plus vite', ()
   // Le doigt peut sortir de l'écran : la vitesse reste bornée.
   expect(scrollSpeed(-500, 800)).toBe(scrollSpeed(0, 800));
   expect(scrollSpeed(2000, 800)).toBe(scrollSpeed(800, 800));
+});
+
+test('isSameSpot : un groupe déjà réuni à cet endroit ne bouge pas', () => {
+  const day = ['a', 'b', 'c', 'd'];
+  expect(isSameSpot(day, ['b', 'c'], 'a', 'after')).toBe(true);
+  expect(isSameSpot(day, ['b', 'c'], 'd', 'before')).toBe(true);
+  expect(isSameSpot(day, ['b', 'c'], 'b', 'before')).toBe(true);
+  // Éparpillées, elles se rassemblent : c'est un vrai déplacement.
+  expect(isSameSpot(day, ['a', 'c'], 'b', 'after')).toBe(false);
+  expect(isSameSpot(day, ['b', 'z'], 'a', 'after')).toBe(false);
 });

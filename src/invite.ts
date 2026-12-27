@@ -1,20 +1,13 @@
+/** Le lien d'invitation contenu dans une adresse de retour, ou null. */
+export const inviteTokenOf = (path: string): string | null =>
+  /^\/invitation\/([0-9a-f]{32})$/.exec(path)?.[1] ?? null;
+
 /** Où aller après la connexion. N'accepte qu'une page de ce site. */
 export function safeNext(next: string | null | undefined): string {
   return next && /^\/(?![/\\])/.test(next) ? next : '/';
 }
 
-export const inviteLink = (code: string, origin: string): string => `${origin}/rejoindre/${code}`;
+export const inviteLink = (token: string, origin: string): string => `${origin}/invitation/${token}`;
 
-export function inviteMessage(invite: {
-  title: string;
-  code: string;
-  password?: string;
-  origin: string;
-}): string {
-  const lines = [
-    `Rejoins l'album « ${invite.title} » pour y ajouter tes photos :`,
-    inviteLink(invite.code, invite.origin),
-  ];
-  if (invite.password) lines.push(`Mot de passe de l'album : ${invite.password}`);
-  return lines.join('\n');
-}
+export const inviteMessage = (invite: { title: string; token: string; origin: string }): string =>
+  `Rejoins l'album « ${invite.title} » pour y ajouter tes photos :\n${inviteLink(invite.token, invite.origin)}`;

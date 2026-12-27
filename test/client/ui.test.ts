@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Photo } from '../../shared/types.ts';
 import { count, formatDateRange, formatInstant, fromDateInput, toDateInput } from '../../src/format.ts';
-import { inviteMessage, safeNext } from '../../src/invite.ts';
+import { inviteMessage, inviteTokenOf, safeNext } from '../../src/invite.ts';
 import { applyMove, applyVote } from '../../src/photoCache.ts';
 
 const photo = (id: string, sortAt: number, extra: Partial<Photo> = {}) =>
@@ -24,7 +24,7 @@ describe('applyVote', () => {
 
 test('applyMove remet les photos dans l’ordre et marque seulement celle déplacée', () => {
   const before = [photo('a', 10), photo('b', 20), photo('c', 30)];
-  const after = applyMove(before, 'c', [{ id: 'c', sortAt: 11 }, { id: 'b', sortAt: 21 }]);
+  const after = applyMove(before, ['c'], [{ id: 'c', sortAt: 11 }, { id: 'b', sortAt: 21 }]);
   expect(after.map((item) => [item.id, item.sortAt, item.takenAtSource])).toEqual([
     ['a', 10, 'file'],
     ['c', 11, 'manual'],
@@ -67,11 +67,19 @@ describe('invitation', () => {
     }
   });
 
-  test('le message à envoyer contient tout ce qu’il faut', () => {
-    const text = inviteMessage({ title: 'Dolomites', code: 'ABCDEFGH', password: 'marmotte', origin: 'https://album.fr' });
+  test('un seul lien suffit : le message ne demande ni code ni mot de passe', () => {
+    const token = '0123456789abcdef'.repeat(2);
+    const text = inviteMessage({ title: 'Dolomites', token, origin: 'https://album.fr' });
     expect(text).toContain('« Dolomites »');
-    expect(text).toContain('https://album.fr/rejoindre/ABCDEFGH');
-    expect(text).toContain('marmotte');
-    expect(inviteMessage({ title: 'D', code: 'A', origin: 'https://album.fr' })).not.toContain('undefined');
+    expect(text).toContain(`https://album.fr/invitation/${token}`);
+    expect(text).not.toMatch(/mot de passe|code/i);
+  });
+
+  test("l'inscription reconnaît une invitation dans l'adresse de retour", () => {
+    const token = '0123456789abcdef'.repeat(2);
+    expect(inviteTokenOf(`/invitation/${token}`)).toBe(token);
+    for (const other of ['/', '/invitation/', '/invitation/abc', `/x/invitation/${token}`]) {
+      expect(inviteTokenOf(other)).toBeNull();
+    }
   });
 });

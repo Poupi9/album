@@ -18,13 +18,14 @@ export function applyVote(photos: Photo[], photoId: string, value: Vote | null):
   });
 }
 
-export function applyMove(photos: Photo[], movedId: string, changed: Slot[]): Photo[] {
+export function applyMove(photos: Photo[], movedIds: string[], changed: Slot[]): Photo[] {
   const positions = new Map(changed.map((slot) => [slot.id, slot.sortAt]));
+  const moved = new Set(movedIds);
   return photos
     .map((photo) => {
       const sortAt = positions.get(photo.id);
       if (sortAt === undefined) return photo;
-      return photo.id === movedId
+      return moved.has(photo.id)
         ? { ...photo, sortAt, takenAtSource: 'manual' as const, aiPlaced: 0 as const }
         : { ...photo, sortAt };
     })

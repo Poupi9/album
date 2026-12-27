@@ -59,7 +59,7 @@ export async function signUp(name: string): Promise<Client> {
 
 export const ALBUM_PASSWORD = 'marmotte';
 
-export async function createAlbum(creator: Client): Promise<{ id: string; inviteCode: string }> {
+export async function createAlbum(creator: Client): Promise<{ id: string; inviteCode: string; inviteToken: string }> {
   const res = await creator.post('/api/albums', {
     title: 'Dolomites',
     startDate: '2026-07-12',

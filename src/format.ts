@@ -32,3 +32,23 @@ export function fromDateInput(value: string): number | null {
   const time = Date.parse(`${value}Z`);
   return Number.isNaN(time) ? null : time;
 }
+
+const list = new Intl.ListFormat('fr-FR');
+
+/** « Aimée par Papa, Léa et toi ». Mon choix vient de l'écran, pas du serveur : il est à jour. */
+export function likedBy(
+  userIds: string[],
+  members: { id: string; name: string }[],
+  myId: string,
+  iLike: boolean,
+): string {
+  const names = userIds.flatMap((id) => {
+    const member = id !== myId && members.find((other) => other.id === id);
+    return member ? [member.name] : [];
+  });
+  if (iLike) names.push('toi');
+  return names.length > 0 ? `Aimée par ${list.format(names)}` : '';
+}
+
+/** Le titre de l'onglet du navigateur. */
+export const pageTitle = (albumTitle?: string): string => (albumTitle ? `${albumTitle} – Album` : 'Album');

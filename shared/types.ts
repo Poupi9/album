@@ -33,7 +33,18 @@ export interface Member {
 
 export interface AlbumDetail extends Omit<AlbumSummary, 'coverKey'> {
   inviteCode: string;
+  /** Dans le lien d'invitation : fait entrer sans code ni mot de passe. */
+  inviteToken: string;
   members: Member[];
+  /** Choisie par le groupe. null : la photo la plus aimée. */
+  coverPhotoId: string | null;
+}
+
+/** Ce que voit une personne qui ouvre un lien d'invitation. */
+export interface Invitation {
+  title: string;
+  theme: Theme;
+  from: string;
 }
 
 export type DateSource = 'exif' | 'filename' | 'file' | 'manual';
@@ -98,4 +109,6 @@ export interface Comment {
   /** Renseigné pour un souvenir de journée, null pour un commentaire de photo. */
   day: string | null;
   createdAt: number;
+  /** Nombre de photos qui portent ce même souvenir. */
+  photoCount: number;
 }

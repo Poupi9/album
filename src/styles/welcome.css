@@ -1,0 +1,139 @@
+/* L'affiche garde ses couleurs, même sur un appareil en mode sombre. */
+:root:has(.welcome) {
+  color-scheme: light;
+  --page: #fdfbe8;
+  --accent: #2d6b30;
+}
+
+.welcome {
+  --red: #f31806;
+  --condensed: 'Antonio', 'Arial Narrow', sans-serif;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  overflow: clip;
+  color: var(--red);
+  background: var(--page);
+}
+
+.welcome-nav {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) 0 var(--gutter);
+}
+
+.welcome-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font: 600 16px/1 var(--condensed);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.welcome-nav .welcome-signup {
+  color: var(--page);
+  background: var(--red);
+}
+
+@media (hover: hover) {
+  .welcome-nav a:hover {
+    border-color: var(--red);
+  }
+
+  .welcome-nav .welcome-signup:hover {
+    color: var(--red);
+    background: transparent;
+  }
+}
+
+.welcome-nav a:active {
+  opacity: 0.7;
+}
+
+/* La largeur de l'affiche suit aussi la hauteur, pour tenir sur un écran. */
+.poster {
+  --width: clamp(280px, calc((100dvh - 180px) * 0.68), 560px);
+  --u: calc(min(var(--width), 100vw - 56px) / 100);
+  position: relative;
+  width: calc(var(--u) * 100);
+  margin: auto;
+  padding: calc(var(--u) * 5) 0 24px;
+}
+
+.poster h1 {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  text-wrap: nowrap;
+}
+
+.poster img {
+  position: relative;
+  width: 92%;
+  height: auto;
+  margin: 0 auto;
+  rotate: -4deg;
+}
+
+.poster-script {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: calc(var(--u) * 9 + 30px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font: 400 calc(var(--u) * 12.6) / 1.12 'Kaushan Script', cursive;
+  translate: -50% 0;
+  rotate: -9deg;
+}
+
+.poster-script span:first-child {
+  font-size: 1.25em;
+  line-height: 1;
+}
+
+/* Un liseré crème détache les lettres de la trame. */
+.poster-script span {
+  -webkit-text-stroke: calc(var(--u) * 1.4) var(--page);
+  paint-order: stroke fill;
+}
+
+.poster-side {
+  position: absolute;
+  font: 600 calc(var(--u) * 6) / 1 var(--condensed);
+  text-transform: uppercase;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+
+.poster-left {
+  left: calc(var(--u) * -3);
+  top: 36%;
+  rotate: 180deg;
+}
+
+.poster-right {
+  right: calc(var(--u) * -3);
+  top: 17%;
+  rotate: 180deg;
+}
+
+.poster-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: none;
+  margin-top: calc(var(--u) * 7);
+  font: 600 14px/1.3 var(--condensed);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}

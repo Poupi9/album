@@ -18,7 +18,9 @@ export interface AlbumRow {
   end_date: string | null;
   theme: Theme;
   invite_code: string;
+  invite_token: string;
   password_hash: string;
+  cover_photo_id: string | null;
   creator_id: string;
   created_at: number;
 }

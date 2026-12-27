@@ -1,14 +1,15 @@
-import { CalendarClock, ChevronLeft, ChevronRight, Heart, Minus, ThumbsDown, Trash2, X } from 'lucide-react';
+import { BookImage, CalendarClock, ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react';
 import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
 import { isUnplaced } from '../../shared/arrange.ts';
 import type { AlbumDetail, DateSource, Photo, Vote } from '../../shared/types.ts';
-import { photoUrl, useComments, useMove, useTrash, useVote } from '../data.ts';
-import { count, formatInstant, fromDateInput, toDateInput } from '../format.ts';
+import { chooseCover, photoUrl, useComments, useLikes, useMe, useMove, useTrash, useVote } from '../data.ts';
+import { count, formatInstant, fromDateInput, likedBy, toDateInput } from '../format.ts';
 import { decide } from '../sort/decide.ts';
 import { Comments } from '../ui/comments.tsx';
 import { Dialog, Field, Form } from '../ui/controls.tsx';
+import { CHOICES } from '../ui/votes.ts';
 
 const DATE_NOTES: Record<DateSource, string | null> = {
   exif: null,
@@ -17,35 +18,35 @@ const DATE_NOTES: Record<DateSource, string | null> = {
   file: "Cette photo n'a pas gardé sa date.",
 };
 
-const CHOICES = [
-  { value: 1, label: "J'aime", icon: Heart },
-  { value: 0, label: 'Neutre', icon: Minus },
-  { value: -1, label: "Je n'aime pas", icon: ThumbsDown },
-] as const;
-
-function Votes({ albumId, photo }: { albumId: string; photo: Photo }) {
-  const vote = useVote(albumId);
+function Votes({ album, photo }: { album: AlbumDetail; photo: Photo }) {
+  const vote = useVote(album.id);
+  const myId = useMe().data?.id ?? '';
+  const iLike = photo.myVote === 1;
+  const { data: likes = [] } = useLikes(photo.id, photo.likes - Number(iLike));
   const counts: Record<Vote, number | null> = { 1: photo.likes, 0: null, [-1]: photo.dislikes };
   return (
-    <div className="votes" role="group" aria-label="Ton avis">
-      {CHOICES.map(({ value, label, icon: Icon }) => {
-        const mine = photo.myVote === value;
-        return (
-          <button
-            key={value}
-            type="button"
-            className="button"
-            aria-pressed={mine}
-            aria-label={label}
-            title={label}
-            // Appuyer une seconde fois retire le choix.
-            onClick={() => vote(photo.id, mine ? null : value)}
-          >
-            <Icon size={18} fill={mine && value !== 0 ? 'currentColor' : 'none'} />
-            {counts[value] !== null && <span className="numbers">{counts[value]}</span>}
-          </button>
-        );
-      })}
+    <div className="votes-block">
+      <div className="votes" role="group" aria-label="Ton avis">
+        {CHOICES.map(({ value, label, icon: Icon }) => {
+          const mine = photo.myVote === value;
+          return (
+            <button
+              key={value}
+              type="button"
+              className="button"
+              aria-pressed={mine}
+              aria-label={label}
+              title={label}
+              // Appuyer une seconde fois retire le choix.
+              onClick={() => vote(photo.id, mine ? null : value)}
+            >
+              <Icon size={18} fill={mine && value !== 0 ? 'currentColor' : 'none'} />
+              {counts[value] !== null && <span className="numbers">{counts[value]}</span>}
+            </button>
+          );
+        })}
+      </div>
+      {photo.likes > 0 && <p className="soft small liked-by">{likedBy(likes, album.members, myId, iLike)}</p>}
     </div>
   );
 }
@@ -126,6 +127,7 @@ function Panel({ album, photo }: { album: AlbumDetail; photo: Photo }) {
   const move = useMove(album.id);
   const { remove } = useTrash(album.id);
   const [changingDate, setChangingDate] = useState(false);
+  const isCover = album.coverPhotoId === photo.id;
   const uploader = album.members.find((member) => member.id === photo.uploaderId);
   const dateNote = photo.aiPlaced
     ? "Rangée par l'IA d'après une photo de la même scène, à vérifier."
@@ -138,7 +140,7 @@ function Panel({ album, photo }: { album: AlbumDetail; photo: Photo }) {
         {uploader && <p className="soft">Envoyée par {uploader.name}</p>}
         {dateNote && <p className="soft small">{dateNote}</p>}
       </div>
-      <Votes albumId={album.id} photo={photo} />
+      <Votes album={album} photo={photo} />
       <section className="stack" style={{ gap: 12 }}>
         <h3 className="visually-hidden">{count(photo.commentCount, 'souvenir')}</h3>
         {comments.isError && <p className="form-error">Les souvenirs n'ont pas pu être chargés.</p>}
@@ -147,6 +149,13 @@ function Panel({ album, photo }: { album: AlbumDetail; photo: Photo }) {
       <div className="row">
         <button className="button" onClick={() => setChangingDate(true)}>
           <CalendarClock size={18} /> Changer la date
+        </button>
+        <button
+          className="button"
+          aria-pressed={isCover}
+          onClick={() => void chooseCover(album.id, isCover ? null : photo.id)}
+        >
+          <BookImage size={18} /> {isCover ? 'Retirer de la couverture' : 'Mettre en couverture'}
         </button>
         <button className="button danger" disabled={remove.isPending} onClick={() => remove.mutate(photo.id)}>
           <Trash2 size={18} /> Supprimer

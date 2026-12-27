@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { dayBounds, dayOf, formatDay, groupByDay, withNoteDays } from '../../shared/days.ts';
+import { dayBounds, dayOf, formatDay, groupByDay, sampleOf, withNoteDays } from '../../shared/days.ts';
 
 test("dayOf lit l'heure locale de la photo, pas celle de la machine", () => {
   // Les tests tournent avec le fuseau de Tokyo : 23 h 30 ne doit pas passer au lendemain.
@@ -40,4 +40,10 @@ test('un souvenir reste visible quand sa journée n’a plus de photo', () => {
     ['2026-07-14', 1],
     ['2026-07-15', 0],
   ]);
+});
+
+test('sampleOf montre des photos réparties dans la journée', () => {
+  expect(sampleOf([1, 2, 3, 4, 5, 6, 7, 8, 9], 3)).toEqual([1, 5, 9]);
+  expect(sampleOf([1, 2], 3)).toEqual([1, 2]);
+  expect(sampleOf([], 3)).toEqual([]);
 });

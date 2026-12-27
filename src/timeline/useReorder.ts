@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from 'react';
 import { dropSide, isSameSpot, nearestIndex, scrollSpeed, type Side } from './dropTarget.ts';
+import { type Selection, selectRange } from './selection.ts';
 
 const HOLD_MS = 300;
 const TOLERANCE_PX = 8;
@@ -8,7 +9,12 @@ const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
 
 interface Options {
   enabled: boolean;
-  onDrop: (photoId: string, anchorId: string, side: Side) => void;
+  /** Toutes les photos, dans l'ordre affiché. */
+  order: string[];
+  /** null : on ne choisit pas de photos. */
+  selection: Selection | null;
+  onSelect: (selection: Selection) => void;
+  onDrop: (ids: string[], anchorId: string, side: Side) => void;
 }
 
 interface Press {
@@ -19,6 +25,8 @@ interface Press {
 }
 
 interface Drag {
+  /** Les photos déplacées, dans l'ordre affiché. */
+  ids: string[];
   tile: HTMLElement;
   ghost: HTMLElement;
   bar: HTMLElement;
@@ -31,11 +39,25 @@ interface Drag {
   frame: number;
 }
 
+/** Le doigt passe sur les photos pour les choisir. */
+interface Sweep {
+  fromId: string;
+  lastId: string | null;
+  /** Le choix avant le geste : revenir en arrière le rétablit. */
+  base: Selection;
+  add: boolean;
+  x: number;
+  y: number;
+  frame: number;
+}
+
 const idOf = (tile: HTMLElement) => tile.dataset.photo!;
 const tilesOf = (day: Element) => [...day.querySelectorAll<HTMLElement>('[data-photo]')];
 
 /**
- * Déplacement d'une photo : appui long au doigt, glisser direct à la souris.
+ * Déplacement des photos : appui long au doigt, glisser direct à la souris.
+ * Pendant le choix, glisser depuis une photo non choisie (ou de côté, au doigt)
+ * choisit toutes celles du chemin, comme dans Photos sur iPhone.
  * Tout est écrit dans le DOM sans passer par React, pour suivre le doigt.
  */
 export function useReorder(container: RefObject<HTMLElement | null>, options: Options): void {
@@ -47,6 +69,7 @@ export function useReorder(container: RefObject<HTMLElement | null>, options: Op
     if (!root) return;
     let press: Press | null = null;
     let drag: Drag | null = null;
+    let sweep: Sweep | null = null;
     let swallowClick = false;
     /** Termine tout de suite l'animation du déplacement précédent. */
     let finishSettling: (() => void) | null = null;
@@ -73,7 +96,7 @@ export function useReorder(container: RefObject<HTMLElement | null>, options: Op
       if (anchor) {
         const rect = anchor.getBoundingClientRect();
         const side = dropSide(rect, current.x);
-        if (!isSameSpot(tiles.map(idOf), idOf(current.tile), idOf(anchor), side)) {
+        if (!isSameSpot(tiles.map(idOf), current.ids, idOf(anchor), side)) {
           current.target = { id: idOf(anchor), side };
           const x = side === 'before' ? rect.left - 3.5 : rect.right + 0.5;
           current.bar.style.transform = `translate(${x}px, ${rect.top}px)`;
@@ -83,24 +106,72 @@ export function useReorder(container: RefObject<HTMLElement | null>, options: Op
       current.bar.hidden = !current.target;
     };
 
+    const followSweep = (current: Sweep) => {
+      const hit = document.elementFromPoint(current.x, current.y);
+      const tile = hit?.closest<HTMLElement>('[data-photo]');
+      if (!tile || !root.contains(tile) || idOf(tile) === current.lastId) return;
+      current.lastId = idOf(tile);
+      const { order, onSelect } = latest.current;
+      onSelect(selectRange(order, current.base, current.fromId, current.lastId, current.add));
+    };
+
+    const startSweep = (selection: Selection) => {
+      const { tile, x, y } = press!;
+      forgetPress();
+      const fromId = idOf(tile);
+      sweep = {
+        fromId,
+        lastId: null,
+        base: selection,
+        add: !selection.has(fromId),
+        x,
+        y,
+        frame: requestAnimationFrame(followEdges),
+      };
+      lastFrame = performance.now();
+      followSweep(sweep);
+    };
+
+    const endSweep = () => {
+      if (!sweep) return;
+      cancelAnimationFrame(sweep.frame);
+      sweep = null;
+      ignoreNextClick();
+    };
+
+    /** Le geste vient de finir : le clic qui suit n'ouvre rien. */
+    const ignoreNextClick = () => {
+      swallowClick = true;
+      setTimeout(() => (swallowClick = false), 50);
+    };
+
     let lastFrame = 0;
     const followEdges = (now: number) => {
-      if (!drag) return;
+      const gesture = drag ?? sweep;
+      if (!gesture) return;
       const elapsed = Math.min(now - lastFrame, 50);
       lastFrame = now;
-      const speed = scrollSpeed(drag.y, innerHeight);
+      const speed = scrollSpeed(gesture.y, innerHeight);
       if (speed) {
         scrollBy(0, speed * elapsed);
-        findTarget(drag);
+        if (drag) findTarget(drag);
+        if (sweep) followSweep(sweep);
       }
-      drag.frame = requestAnimationFrame(followEdges);
+      gesture.frame = requestAnimationFrame(followEdges);
+    };
+
+    const markMoving = (ids: string[]) => {
+      const moving = new Set(ids);
+      for (const tile of tilesOf(root)) tile.toggleAttribute('data-moving', moving.has(idOf(tile)));
     };
 
     const start = () => {
-      if (!press) return;
+      if (!press || !latest.current.enabled) return forgetPress();
       finishSettling?.();
       const { tile, x, y } = press;
       forgetPress();
+      const { order, selection } = latest.current;
+      const ids = selection?.has(idOf(tile)) ? order.filter((id) => selection.has(id)) : [idOf(tile)];
       const rect = tile.getBoundingClientRect();
       const scale = Math.min(1, GHOST_MAX_PX / Math.max(rect.width, rect.height));
       const ghost = document.createElement('div');
@@ -108,16 +179,23 @@ export function useReorder(container: RefObject<HTMLElement | null>, options: Op
       ghost.style.width = `${rect.width * scale}px`;
       ghost.style.height = `${rect.height * scale}px`;
       ghost.appendChild(tile.querySelector('img')!.cloneNode());
+      if (ids.length > 1) {
+        const badge = document.createElement('span');
+        badge.className = 'drag-count numbers';
+        badge.textContent = String(ids.length);
+        ghost.appendChild(badge);
+      }
       const bar = document.createElement('div');
       bar.className = 'drag-bar';
       bar.hidden = true;
       // Dans la chronologie, pour hériter de la couleur du thème de l'album.
       root.appendChild(bar);
       root.appendChild(ghost);
-      tile.dataset.moving = '';
+      markMoving(ids);
       document.documentElement.classList.add('is-dragging');
       navigator.vibrate?.(10);
       drag = {
+        ids,
         tile,
         ghost,
         bar,
@@ -137,7 +215,7 @@ export function useReorder(container: RefObject<HTMLElement | null>, options: Op
         if (finishSettling !== finish) return;
         finishSettling = null;
         ghost.remove();
-        delete tile.dataset.moving;
+        markMoving([]);
       };
       finishSettling = finish;
       if (!moved || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
@@ -169,10 +247,9 @@ export function useReorder(container: RefObject<HTMLElement | null>, options: Op
       cancelAnimationFrame(finished.frame);
       finished.bar.remove();
       document.documentElement.classList.remove('is-dragging');
-      swallowClick = true;
-      setTimeout(() => (swallowClick = false), 50);
+      ignoreNextClick();
       const target = commit ? finished.target : null;
-      if (target) latest.current.onDrop(idOf(finished.tile), target.id, target.side);
+      if (target) latest.current.onDrop(finished.ids, target.id, target.side);
       settle(finished, target !== null);
     };
 
@@ -180,20 +257,32 @@ export function useReorder(container: RefObject<HTMLElement | null>, options: Op
       if (!event.isPrimary) {
         // Deuxième doigt : la personne zoome, elle ne déplace rien.
         forgetPress();
+        endSweep();
         return end(false);
       }
       const tile = (event.target as Element).closest<HTMLElement>('[data-photo]');
-      if (!tile || event.button !== 0 || !latest.current.enabled) return;
+      const { enabled, selection } = latest.current;
+      if (!tile || event.button !== 0 || !(enabled || selection)) return;
       press = { tile, x: event.clientX, y: event.clientY };
-      if (event.pointerType !== 'mouse') press.timer = setTimeout(start, HOLD_MS);
+      if (event.pointerType !== 'mouse' && enabled) press.timer = setTimeout(start, HOLD_MS);
     };
 
     const onPointerMove = (event: PointerEvent) => {
       if (press) {
-        const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y) > TOLERANCE_PX;
-        if (!moved) return;
-        if (event.pointerType !== 'mouse') return forgetPress();
-        start();
+        const [dx, dy] = [event.clientX - press.x, event.clientY - press.y];
+        if (Math.hypot(dx, dy) <= TOLERANCE_PX) return;
+        const { selection } = latest.current;
+        if (event.pointerType !== 'mouse') {
+          // De haut en bas, le doigt fait défiler la page.
+          if (!selection || Math.abs(dx) <= Math.abs(dy)) return forgetPress();
+          startSweep(selection);
+        } else if (selection && !selection.has(idOf(press.tile))) startSweep(selection);
+        else start();
+      }
+      if (sweep) {
+        sweep.x = event.clientX;
+        sweep.y = event.clientY;
+        followSweep(sweep);
       }
       if (!drag) return;
       drag.x = event.clientX;
@@ -204,10 +293,12 @@ export function useReorder(container: RefObject<HTMLElement | null>, options: Op
 
     const onPointerUp = () => {
       forgetPress();
+      endSweep();
       end(true);
     };
     const onPointerCancel = () => {
       forgetPress();
+      endSweep();
       end(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -215,7 +306,7 @@ export function useReorder(container: RefObject<HTMLElement | null>, options: Op
     };
     // Sans cela, le navigateur ferait défiler la page pendant le déplacement.
     const onTouchMove = (event: TouchEvent) => {
-      if (drag && event.cancelable) event.preventDefault();
+      if ((drag || sweep) && event.cancelable) event.preventDefault();
     };
     // Sur Android, l'appui long ouvrirait le menu de l'image.
     const onContextMenu = (event: Event) => {

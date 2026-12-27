@@ -8,6 +8,8 @@
   --ink: light-dark(#17191b, #f1f2f3);
   --ink-soft: light-dark(#5c6268, #a3a9b0);
   --line: light-dark(#e2e4e6, #303337);
+  /* Le contour des champs se voit sans effort : 3 pour 1 au minimum. */
+  --field-line: light-dark(#868d94, #747b83);
   --danger: light-dark(#b3261e, #ff8a80);
   --love: light-dark(#c8304a, #ff7d92);
 

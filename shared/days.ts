@@ -23,6 +23,13 @@ export function groupByDay<T extends { sortAt: number }>(photos: T[]): { day: st
   return groups;
 }
 
+/** Quelques éléments répartis du premier au dernier. */
+export function sampleOf<T>(items: T[], howMany: number): T[] {
+  if (items.length <= howMany) return items;
+  const step = (items.length - 1) / (howMany - 1);
+  return Array.from({ length: howMany }, (_, i) => items[Math.round(i * step)]!);
+}
+
 /** Ajoute les journées qui n'ont plus de photo mais où quelqu'un a écrit un souvenir. */
 export function withNoteDays<T>(
   days: { day: string; photos: T[] }[],

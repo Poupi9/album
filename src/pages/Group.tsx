@@ -21,22 +21,21 @@ import { copyText } from './AlbumForms.tsx';
 const DAY_MS = 86_400_000;
 const RETENTION_DAYS = 30;
 
-function Invite({ album, password }: { album: AlbumDetail; password?: string }) {
-  const { title, inviteCode: code } = album;
-  const message = inviteMessage({ title, code, password, origin: location.origin });
+function Invite({ album }: { album: AlbumDetail }) {
+  const { title, inviteCode, inviteToken: token } = album;
+  const message = inviteMessage({ title, token, origin: location.origin });
   return (
     <section>
       <h2>Inviter quelqu'un</h2>
-      <p className="invite">{inviteLink(code, location.origin)}</p>
+      <p className="invite">{inviteLink(token, location.origin)}</p>
       <div className="row">
         <button className="button" onClick={() => void copyText(message)}>
           <Copy size={18} /> Copier l'invitation
         </button>
       </div>
       <p className="soft small">
-        {password
-          ? "L'invitation contient le nouveau mot de passe de l'album."
-          : "Donne aussi le mot de passe de l'album : il n'est pas dans l'invitation, car le site ne peut pas le relire."}
+        Le lien suffit pour entrer : envoie-le seulement aux gens du voyage. Sans le lien, on peut
+        entrer avec le code {inviteCode} et le mot de passe de l'album.
       </p>
     </section>
   );
@@ -77,11 +76,9 @@ function MemberRow({ member, total, isMe }: { member: Member; total: number; isM
 function EditAlbum({
   album,
   onClose,
-  onPassword,
 }: {
   album: AlbumDetail;
   onClose: () => void;
-  onPassword: (password: string) => void;
 }) {
   return (
     <Dialog title="Modifier l'album" onClose={onClose}>
@@ -95,7 +92,6 @@ function EditAlbum({
             endDate: endDate || null,
             ...(password && { password }),
           });
-          if (password) onPassword(password);
           toast.success('Album modifié');
           onClose();
         }}
@@ -112,7 +108,7 @@ function EditAlbum({
           minLength={4}
           autoComplete="off"
           autoCapitalize="none"
-          hint="Laisse vide pour garder l'actuel. Les personnes déjà dans l'album ne sont pas concernées."
+          hint="Laisse vide pour garder l'actuel. Le changer crée aussi un nouveau lien d'invitation. Les personnes déjà dans l'album y restent."
         />
       </Form>
     </Dialog>
@@ -193,7 +189,6 @@ export function Group({ albumId }: { albumId: string }) {
   const { data: album } = useAlbum(albumId);
   const { data: me } = useMe();
   const [open, setOpen] = useState<'edit' | 'delete' | null>(null);
-  const [newPassword, setNewPassword] = useState<string>();
   if (!album || !me) return null;
 
   return (
@@ -212,7 +207,7 @@ export function Group({ albumId }: { albumId: string }) {
         </ul>
       </section>
 
-      <Invite album={album} password={newPassword} />
+      <Invite album={album} />
       <Trash albumId={albumId} />
 
       <section>
@@ -236,7 +231,7 @@ export function Group({ albumId }: { albumId: string }) {
       </section>
 
       {open === 'edit' && (
-        <EditAlbum album={album} onClose={() => setOpen(null)} onPassword={setNewPassword} />
+        <EditAlbum album={album} onClose={() => setOpen(null)} />
       )}
       {open === 'delete' && <DeleteAlbum album={album} onClose={() => setOpen(null)} />}
     </main>

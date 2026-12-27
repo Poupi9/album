@@ -2,6 +2,8 @@ import { Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import type { Comment } from '../../shared/types.ts';
 import { useCommentActions, useMe } from '../data.ts';
+import { count } from '../format.ts';
+import { Dialog } from './controls.tsx';
 
 type Target = { photoId: string } | { day: string };
 
@@ -67,6 +69,7 @@ export function Comments({
 }) {
   const me = useMe().data;
   const { remove } = useCommentActions(albumId, target);
+  const [removing, setRemoving] = useState<Comment | null>(null);
   return (
     <>
       {comments.length > 0 && (
@@ -74,16 +77,17 @@ export function Comments({
           {comments.map((comment) => (
             <li key={comment.id}>
               <p>{comment.text}</p>
-              <span className="soft small">{comment.userName}</span>
+              <span className="soft small">
+                {comment.userName}
+                {comment.photoCount > 1 && `, sur ${count(comment.photoCount, 'photo')}`}
+              </span>
               {comment.userId === me?.id && (
                 <button
                   type="button"
                   className="icon-button"
                   aria-label="Supprimer ce souvenir"
                   disabled={remove.isPending}
-                  onClick={() => {
-                    if (confirm('Supprimer ce souvenir ?')) remove.mutate(comment.id);
-                  }}
+                  onClick={() => setRemoving(comment)}
                 >
                   <Trash2 size={16} />
                 </button>
@@ -91,6 +95,29 @@ export function Comments({
             </li>
           ))}
         </ul>
+      )}
+      {removing && (
+        <Dialog title="Supprimer ce souvenir ?" onClose={() => setRemoving(null)}>
+          <p>
+            « {removing.text} »
+            {removing.photoCount > 1 && ` disparaîtra de ses ${count(removing.photoCount, 'photo')}.`}
+          </p>
+          <div className="dialog-actions">
+            <button type="button" className="button" onClick={() => setRemoving(null)}>
+              Garder
+            </button>
+            <button
+              type="button"
+              className="button danger"
+              onClick={() => {
+                remove.mutate(removing);
+                setRemoving(null);
+              }}
+            >
+              <Trash2 size={18} /> Supprimer
+            </button>
+          </div>
+        </Dialog>
       )}
       {writing && <CommentForm albumId={albumId} target={target} onSent={onSent} />}
     </>

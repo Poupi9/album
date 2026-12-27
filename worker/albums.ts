@@ -21,6 +21,7 @@ const createBody = z.object({
 const updateBody = z
   .object({ title, theme, password, startDate: date, endDate: date })
   .partial();
+const coverBody = z.object({ photoId: z.string().nullable() });
 const joinBody = z.object({ code: z.string().max(100), password: z.string().max(200) });
 
 function assertDatesInOrder(start: string | null, end: string | null): void {
@@ -37,15 +38,22 @@ function newInviteCode(): string {
     .join('');
 }
 
+/** Impossible à deviner : le lien fait entrer à lui seul. */
+const newInviteToken = () =>
+  [...crypto.getRandomValues(new Uint8Array(16))]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+
 const SUMMARY_SQL = `
   SELECT a.id, a.title, a.start_date AS startDate, a.end_date AS endDate, a.theme, m.role,
     (SELECT COUNT(*) FROM memberships WHERE album_id = a.id) AS memberCount,
     (SELECT COUNT(*) FROM photos WHERE album_id = a.id AND deleted_at IS NULL) AS photoCount,
     (SELECT COUNT(*) FROM votes v JOIN photos p ON p.id = v.photo_id
       WHERE v.user_id = m.user_id AND p.album_id = a.id AND p.deleted_at IS NULL) AS seenCount,
-    (SELECT p.thumb_key FROM photos p LEFT JOIN votes v ON v.photo_id = p.id
+    COALESCE((SELECT thumb_key FROM photos WHERE id = a.cover_photo_id AND deleted_at IS NULL),
+      (SELECT p.thumb_key FROM photos p LEFT JOIN votes v ON v.photo_id = p.id
       WHERE p.album_id = a.id AND p.deleted_at IS NULL
-      GROUP BY p.id ORDER BY COALESCE(SUM(v.value), 0) DESC, p.sort_at, p.id LIMIT 1) AS coverKey
+      GROUP BY p.id ORDER BY COALESCE(SUM(v.value), 0) DESC, p.sort_at, p.id LIMIT 1)) AS coverKey
   FROM albums a JOIN memberships m ON m.album_id = a.id
   WHERE m.user_id = ? AND a.deleted_at IS NULL`;
 
@@ -90,7 +98,9 @@ async function albumDetail(c: Context<App>, album: AlbumRow): Promise<AlbumDetai
     photoCount: [...sentBy.values()].reduce((sum, n) => sum + n, 0),
     seenCount: seenBy.get(me) ?? 0,
     inviteCode: album.invite_code,
+    inviteToken: album.invite_token,
     members,
+    coverPhotoId: album.cover_photo_id,
   };
 }
 
@@ -107,6 +117,17 @@ export async function findMembership(
     )
     .bind(userId, albumId)
     .first();
+}
+
+/** Sans effet pour une personne déjà membre : elle garde son rôle. */
+export async function addMember(db: D1Database, albumId: string, userId: string): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO memberships (album_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)
+       ON CONFLICT DO NOTHING`,
+    )
+    .bind(albumId, userId, Date.now())
+    .run();
 }
 
 /** 404 et non 403 : un non-membre ne doit pas apprendre que l'album existe. */
@@ -146,14 +167,16 @@ export const albums = new Hono<App>()
       end_date: body.endDate,
       theme: body.theme,
       invite_code: newInviteCode(),
+      invite_token: newInviteToken(),
       password_hash: await hashPassword(body.password),
+      cover_photo_id: null,
       creator_id: c.get('user').id,
       created_at: now,
     };
     await c.env.DB.batch([
       c.env.DB.prepare(
-        `INSERT INTO albums (id, title, start_date, end_date, theme, invite_code, password_hash,
-           creator_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO albums (id, title, start_date, end_date, theme, invite_code, invite_token,
+           password_hash, creator_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         album.id,
         album.title,
@@ -161,6 +184,7 @@ export const albums = new Hono<App>()
         album.end_date,
         album.theme,
         album.invite_code,
+        album.invite_token,
         album.password_hash,
         album.creator_id,
         now,
@@ -184,12 +208,7 @@ export const albums = new Hono<App>()
       await recordAttempt(c.env.DB, key);
       fail(401, 'bad_invite', "Code ou mot de passe d'album incorrect.");
     }
-    await c.env.DB.prepare(
-      `INSERT INTO memberships (album_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)
-       ON CONFLICT DO NOTHING`,
-    )
-      .bind(album.id, c.get('user').id, Date.now())
-      .run();
+    await addMember(c.env.DB, album.id, c.get('user').id);
     return c.json({ albumId: album.id });
   })
   .get('/:albumId', requireMember, async (c) => c.json({ album: await albumDetail(c, c.get('album')) }))
@@ -203,14 +222,39 @@ export const albums = new Hono<App>()
       start_date: body.startDate === undefined ? current.start_date : body.startDate,
       end_date: body.endDate === undefined ? current.end_date : body.endDate,
       password_hash: body.password ? await hashPassword(body.password) : current.password_hash,
+      // Changer le mot de passe sert à fermer la porte : l'ancien lien doit s'arrêter aussi.
+      invite_token: body.password ? newInviteToken() : current.invite_token,
     };
     assertDatesInOrder(next.start_date, next.end_date);
     await c.env.DB.prepare(
-      'UPDATE albums SET title = ?, theme = ?, start_date = ?, end_date = ?, password_hash = ? WHERE id = ?',
+      `UPDATE albums SET title = ?, theme = ?, start_date = ?, end_date = ?, password_hash = ?,
+         invite_token = ? WHERE id = ?`,
     )
-      .bind(next.title, next.theme, next.start_date, next.end_date, next.password_hash, next.id)
+      .bind(
+        next.title,
+        next.theme,
+        next.start_date,
+        next.end_date,
+        next.password_hash,
+        next.invite_token,
+        next.id,
+      )
       .run();
     return c.json({ album: await albumDetail(c, next) });
+  })
+  .put('/:albumId/cover', requireMember, async (c) => {
+    const { photoId } = await readJson(c, coverBody);
+    const albumId = c.get('album').id;
+    if (photoId !== null) {
+      const photo = await c.env.DB.prepare(
+        'SELECT 1 FROM photos WHERE id = ? AND album_id = ? AND deleted_at IS NULL',
+      )
+        .bind(photoId, albumId)
+        .first();
+      if (!photo) fail(404, 'not_found', "Cette photo n'est plus dans l'album.");
+    }
+    await c.env.DB.prepare('UPDATE albums SET cover_photo_id = ? WHERE id = ?').bind(photoId, albumId).run();
+    return c.json({ ok: true });
   })
   .delete('/:albumId', requireMember, requireCreator, async (c) => {
     await c.env.DB.prepare('UPDATE albums SET deleted_at = ? WHERE id = ?')

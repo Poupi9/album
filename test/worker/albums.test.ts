@@ -22,6 +22,7 @@ describe('créer un album', () => {
       photoCount: 0,
       seenCount: 0,
       inviteCode: expect.stringMatching(/^[A-HJKMNP-Z2-9]{8}$/),
+      inviteToken: expect.stringMatching(/^[0-9a-f]{32}$/),
       members: [{ id: papa.id, name: 'Papa', role: 'creator', photoCount: 0, seenCount: 0 }],
     });
     expect(JSON.stringify(res.body)).not.toContain('pbkdf2');
@@ -82,6 +83,51 @@ describe('rejoindre un album', () => {
       await lea.post('/api/albums/join', { code: album.inviteCode, password: 'faux' });
     }
     expect((await joinAlbum(lea, album)).status).toBe(429);
+  });
+});
+
+describe("lien d'invitation", () => {
+  test("montre qui invite et dans quel album, avant même d'avoir un compte", async () => {
+    const album = await createAlbum(await signUp('Papa'));
+    const res = await new Client().get(`/api/invitations/${album.inviteToken}`);
+    expect(res).toMatchObject({ status: 200 });
+    expect(res.body).toEqual({ invitation: { title: 'Dolomites', theme: 'montagne', from: 'Papa' } });
+  });
+
+  test('fait entrer sans mot de passe, une seule fois, et garde le rôle', async () => {
+    const [papa, lea] = [await signUp('Papa'), await signUp('Lea')];
+    const album = await createAlbum(papa);
+    const path = `/api/invitations/${album.inviteToken}/join`;
+    for (const client of [lea, lea, papa]) {
+      expect(await client.post(path)).toMatchObject({ status: 200, body: { albumId: album.id } });
+    }
+    const detail = (await papa.get(`/api/albums/${album.id}`)).body.album;
+    expect(detail).toMatchObject({ role: 'creator', memberCount: 2 });
+  });
+
+  test('entrer exige un compte', async () => {
+    const album = await createAlbum(await signUp('Papa'));
+    expect((await new Client().post(`/api/invitations/${album.inviteToken}/join`)).status).toBe(401);
+  });
+
+  test('un lien inconnu ou un album supprimé ne disent rien', async () => {
+    const [papa, lea] = [await signUp('Papa'), await signUp('Lea')];
+    const album = await createAlbum(papa);
+    await papa.del(`/api/albums/${album.id}`);
+    for (const token of [album.inviteToken, '0'.repeat(32), album.inviteCode]) {
+      expect((await lea.get(`/api/invitations/${token}`)).status).toBe(404);
+      expect((await lea.post(`/api/invitations/${token}/join`)).status).toBe(404);
+    }
+  });
+
+  test("changer le mot de passe crée un nouveau lien et coupe l'ancien ; changer le titre le garde", async () => {
+    const [papa, lea] = [await signUp('Papa'), await signUp('Lea')];
+    const album = await createAlbum(papa);
+    const renamed = (await papa.patch(`/api/albums/${album.id}`, { title: 'Été' })).body.album;
+    expect(renamed.inviteToken).toBe(album.inviteToken);
+    const changed = (await papa.patch(`/api/albums/${album.id}`, { password: 'nouveau-mot' })).body.album;
+    expect((await lea.post(`/api/invitations/${album.inviteToken}/join`)).status).toBe(404);
+    expect((await lea.post(`/api/invitations/${changed.inviteToken}/join`)).status).toBe(200);
   });
 });
 

@@ -24,29 +24,27 @@ const Back = () => (
 );
 
 export function NewAlbum() {
-  // Le mot de passe n'est connu qu'ici : ensuite le site n'en garde qu'un hachage.
-  const [created, setCreated] = useState<{ album: AlbumDetail; password: string } | null>(null);
+  const [created, setCreated] = useState<AlbumDetail | null>(null);
 
   if (created) {
     const message = inviteMessage({
-      title: created.album.title,
-      code: created.album.inviteCode,
-      password: created.password,
+      title: created.title,
+      token: created.inviteToken,
       origin: location.origin,
     });
     return (
-      <main className="page narrow stack" data-theme={created.album.theme}>
+      <main className="page narrow stack" data-theme={created.theme}>
         <h1>L'album est prêt</h1>
         <p>
-          Envoie ce message à ceux qui étaient du voyage. Garde-le : le mot de passe ne sera plus
-          affiché.
+          Envoie ce message à ceux qui étaient du voyage. Le lien suffit pour entrer. Tu le
+          retrouveras dans l'onglet Groupe.
         </p>
         <pre className="invite">{message}</pre>
         <div className="row">
           <button className="button primary" onClick={() => void copyText(message)}>
             <Copy size={18} /> Copier le message
           </button>
-          <Link href={`/albums/${created.album.id}`} className="button">
+          <Link href={`/albums/${created.id}`} className="button">
             Ajouter des photos
           </Link>
         </div>
@@ -69,7 +67,7 @@ export function NewAlbum() {
             endDate: endDate || null,
           });
           await queryClient.invalidateQueries({ queryKey: ['albums'] });
-          setCreated({ album, password: password! });
+          setCreated(album);
         }}
       >
         <Field label="Titre" name="title" placeholder="Dolomites" maxLength={120} required autoFocus />
@@ -84,7 +82,7 @@ export function NewAlbum() {
           minLength={4}
           autoComplete="off"
           autoCapitalize="none"
-          hint="Un mot simple à retenir, que tu donneras aux autres."
+          hint="Sert seulement à entrer avec le code, sans le lien d'invitation."
           required
         />
       </Form>

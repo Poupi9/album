@@ -14,12 +14,14 @@ import type {
   AlbumDetail,
   AlbumSummary,
   Comment,
+  Invitation,
   Photo,
   TrashedPhoto,
   User,
   Vote,
 } from '../shared/types.ts';
 import { api, ApiError } from './api.ts';
+import { count } from './format.ts';
 import { guardLeaving } from './leaveGuard.ts';
 import { applyMove, applyVote } from './photoCache.ts';
 import { VoteOutbox } from './votes.ts';
@@ -56,6 +58,8 @@ const keys = {
   comments: (photoId: string) => ['comments', photoId] as const,
   dayComments: (id: string) => ['day-comments', id] as const,
   trash: (id: string) => ['trash', id] as const,
+  likes: (photoId: string) => ['likes', photoId] as const,
+  invitation: (token: string) => ['invitation', token] as const,
 };
 
 /** data vaut null quand personne n'est connecté. */
@@ -95,6 +99,21 @@ export const useAlbums = () =>
     queryKey: keys.albums,
     queryFn: async () => (await api.get<{ albums: AlbumSummary[] }>('/albums')).albums,
   });
+
+/** Qui invite, et dans quel album. Marche sans compte. */
+export const useInvitation = (token: string | null) =>
+  useQuery({
+    queryKey: keys.invitation(token ?? ''),
+    enabled: token !== null,
+    queryFn: async () => (await api.get<{ invitation: Invitation }>(`/invitations/${token}`)).invitation,
+  });
+
+/** Entre dans l'album du lien et donne son identifiant. */
+export async function acceptInvitation(token: string): Promise<string> {
+  const { albumId } = await api.post<{ albumId: string }>(`/invitations/${token}/join`);
+  await queryClient.invalidateQueries({ queryKey: keys.albums });
+  return albumId;
+}
 
 export const useAlbum = (id: string) =>
   useQuery({
@@ -229,33 +248,63 @@ export function usePendingVotes(albumId: string): number {
   return useSyncExternalStore(outbox.subscribe, () => outbox.pending);
 }
 
-export type Move = { photoId: string } & (
-  | { anchorId: string; side: 'before' | 'after' }
-  | { at: number }
-);
-
+/** Change la date d'une photo. */
 export function useMove(albumId: string) {
-  const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ photoId, ...target }: Move) =>
-      api.post<{ changed: Slot[] }>(`/photos/${photoId}/move`, target),
-    onSuccess: ({ changed }, { photoId }) =>
-      client.setQueryData<Photo[]>(keys.photos(albumId), (photos) =>
-        photos && applyMove(photos, photoId, changed),
-      ),
-    onError: (error) => {
-      toast.error("La photo n'a pas été déplacée", { description: messageOf(error) });
-      void client.invalidateQueries({ queryKey: keys.photos(albumId) });
-    },
+    mutationFn: ({ photoId, at }: { photoId: string; at: number }) =>
+      api.post<{ changed: Slot[] }>(`/photos/${photoId}/move`, { at }),
+    onSuccess: ({ changed }, { photoId }) => showMove(albumId, [photoId], changed),
+    onError: (error) => moveFailed(albumId, error, 1),
   });
 }
 
+/** Pose une ou plusieurs photos à côté d'une autre. */
+export function useMoveTogether(albumId: string) {
+  return useMutation({
+    mutationFn: (move: { ids: string[]; anchorId: string; side: 'before' | 'after' }) =>
+      api.post<{ changed: Slot[] }>(`/albums/${albumId}/photos/move`, move),
+    onSuccess: ({ changed }, { ids }) => showMove(albumId, ids, changed),
+    onError: (error, { ids }) => moveFailed(albumId, error, ids.length),
+  });
+}
+
+/** Range des photos dans une journée. Renvoie combien ont bougé. */
+export async function moveToDay(albumId: string, ids: string[], day: string): Promise<number> {
+  const { changed } = await api.post<{ changed: Slot[] }>(`/albums/${albumId}/photos/move`, { ids, day });
+  const asked = new Set(ids);
+  const moved = changed.flatMap(({ id }) => (asked.has(id) ? [id] : []));
+  showMove(albumId, moved, changed);
+  return moved.length;
+}
+
+function moveFailed(albumId: string, error: unknown, howMany: number): void {
+  toast.error(howMany > 1 ? "Les photos n'ont pas été déplacées" : "La photo n'a pas été déplacée", {
+    description: messageOf(error),
+  });
+  void queryClient.invalidateQueries({ queryKey: keys.photos(albumId) });
+}
+
 /** Affiche tout de suite un déplacement, avant la réponse du serveur. */
-export const showMove = (albumId: string, photoId: string, changed: Slot[]): void => {
+export const showMove = (albumId: string, ids: string[], changed: Slot[]): void => {
   queryClient.setQueryData<Photo[]>(keys.photos(albumId), (photos) =>
-    photos && applyMove(photos, photoId, changed),
+    photos && applyMove(photos, ids, changed),
   );
 };
+
+/** Écrit un même souvenir sur plusieurs photos. */
+export async function commentPhotos(albumId: string, ids: string[], text: string): Promise<void> {
+  await api.post(`/albums/${albumId}/photo-comments`, { ids, text });
+  toast(`Souvenir ajouté à ${count(ids.length, 'photo')}`);
+  await refreshComments(albumId);
+}
+
+/** Un souvenir partagé touche plusieurs photos : leurs listes et leurs pastilles. */
+async function refreshComments(albumId: string): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['comments'] }),
+    queryClient.invalidateQueries({ queryKey: keys.photos(albumId) }),
+  ]);
+}
 
 /** Les photos supprimées que la personne connectée peut restaurer. */
 export const useTrashed = (albumId: string) =>
@@ -271,6 +320,20 @@ export async function updateAlbum(albumId: string, changes: Record<string, unkno
   const { album } = await api.patch<{ album: AlbumDetail }>(`/albums/${albumId}`, changes);
   queryClient.setQueryData(keys.album(albumId), album);
   await queryClient.invalidateQueries({ queryKey: keys.albums });
+}
+
+/** null : revenir à la photo la plus aimée. */
+export async function chooseCover(albumId: string, photoId: string | null): Promise<void> {
+  try {
+    await api.put(`/albums/${albumId}/cover`, { photoId });
+    queryClient.setQueryData<AlbumDetail>(keys.album(albumId), (album) =>
+      album && { ...album, coverPhotoId: photoId },
+    );
+    await queryClient.invalidateQueries({ queryKey: keys.albums });
+    toast(photoId ? "C'est la nouvelle couverture de l'album" : 'La couverture redevient la photo la plus aimée');
+  } catch (error) {
+    toast.error("La couverture n'a pas changé", { description: messageOf(error) });
+  }
 }
 
 export async function deleteAlbum(albumId: string): Promise<void> {
@@ -306,6 +369,14 @@ export function useTrash(albumId: string) {
   });
   return { remove, restore };
 }
+
+/** Les personnes qui aiment une photo. `others` : combien, sans compter la mienne. */
+export const useLikes = (photoId: string, others: number) =>
+  useQuery({
+    queryKey: [...keys.likes(photoId), others],
+    enabled: others > 0,
+    queryFn: async () => (await api.get<{ userIds: string[] }>(`/photos/${photoId}/likes`)).userIds,
+  });
 
 /** Commentaires d'une photo, ou de toutes les journées de l'album. */
 export const useComments = (target: { photoId: string } | { albumId: string }) => {
@@ -344,8 +415,8 @@ export function useCommentActions(albumId: string, target: { photoId: string } |
     onError: (error) => toast.error("Ton souvenir n'a pas été envoyé", { description: messageOf(error) }),
   });
   const remove = useMutation({
-    mutationFn: (commentId: string) => api.del(`/comments/${commentId}`),
-    onSuccess: () => refresh(-1),
+    mutationFn: ({ id }: Comment) => api.del(`/comments/${id}`),
+    onSuccess: (_, { photoCount }) => (photoCount > 1 ? refreshComments(albumId) : refresh(-1)),
     onError: (error) => toast.error("Le souvenir n'a pas été supprimé", { description: messageOf(error) }),
   });
   return { add, remove };

@@ -4,6 +4,44 @@
   max-width: 1400px;
 }
 
+/* Sur un petit téléphone, les deux boutons tiennent quand même sur une ligne. */
+@media (max-width: 374px) {
+  .head-actions .button {
+    padding-inline: 12px;
+  }
+  .head-actions .button svg {
+    display: none;
+  }
+}
+
+/* « À faire » arrive parfois en retard : placé ainsi, il ne pousse jamais « Ajouter ». */
+.head-actions {
+  display: flex;
+  flex-flow: row-reverse wrap;
+  gap: 8px;
+}
+
+.badge {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  line-height: 22px;
+  text-align: center;
+}
+
+.todos {
+  display: grid;
+  gap: 24px;
+}
+
+.todos li {
+  display: grid;
+  gap: 8px;
+}
+
 .notice {
   display: flex;
   flex-wrap: wrap;
@@ -26,9 +64,22 @@
 .day > header {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0 12px;
   margin-bottom: 8px;
+}
+
+/* La date reste visible sous la barre de l'album pendant qu'on parcourt la journée. */
+.day {
+  scroll-margin-top: calc(52px + env(safe-area-inset-top, 0px));
+}
+
+.day > header {
+  position: sticky;
+  top: calc(52px + env(safe-area-inset-top, 0px));
+  z-index: 2;
+  padding: 4px 0;
+  background: var(--page);
 }
 
 .day h2::first-letter {
@@ -46,11 +97,6 @@
   gap: 12px;
   max-width: 65ch;
   margin-bottom: 16px;
-}
-
-/* Assez haut pour ne pas passer sous la barre de l'album. */
-#sans-date {
-  scroll-margin-top: 80px;
 }
 
 .unplaced-help {
@@ -93,6 +139,39 @@
   opacity: 0.3;
 }
 
+/* Pendant le choix, un glissé de côté choisit ; de haut en bas, il défile. */
+[data-selecting] .tile {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+
+.tile img {
+  transition: transform var(--quick) var(--ease-out);
+}
+
+.tile[aria-pressed='true'] img {
+  transform: scale(0.9);
+}
+
+.tile-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.25);
+  box-shadow: 0 0 4px rgb(0 0 0 / 0.4);
+}
+
+.tile[aria-pressed='true'] .tile-check {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 .tile-marks {
   position: absolute;
   right: 6px;
@@ -122,6 +201,19 @@
   object-fit: cover;
 }
 
+.drag-count {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 620;
+  text-align: center;
+}
+
 .drag-bar {
   position: fixed;
   top: 0;
@@ -137,6 +229,122 @@
 .is-dragging,
 .is-dragging * {
   cursor: grabbing !important;
+}
+
+.select-bar {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.12);
+  transform: translateX(-50%);
+}
+
+.select-bar > p {
+  padding: 0 8px 0 12px;
+  white-space: nowrap;
+}
+
+/* --- Filtres et journées --- */
+
+.filters {
+  display: flex;
+  gap: 8px;
+  /* Sur téléphone, la rangée défile jusqu'aux bords de l'écran. */
+  margin: 0 calc(-1 * var(--gutter)) 20px;
+  padding: 4px var(--gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.filters .button {
+  flex-shrink: 0;
+}
+
+.filters .button span {
+  color: var(--ink-soft);
+}
+
+.filters .button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.filters .button[aria-pressed='true'] span {
+  color: inherit;
+}
+
+.day-list {
+  display: grid;
+  margin: 12px -12px 0;
+}
+
+.day-list button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 64px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+}
+
+.day-list button > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.day-list strong {
+  font-weight: 560;
+}
+
+.day-list strong::first-letter {
+  text-transform: uppercase;
+}
+
+.day-list img {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-photo);
+  background: var(--sunken);
+  object-fit: cover;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .day-list button:hover {
+    background: var(--sunken);
+  }
+}
+
+@media (max-width: 760px) {
+  .day-list img:nth-of-type(3) {
+    display: none;
+  }
+  /* Trois actions et le compte tiennent sur la largeur d'un téléphone. */
+  .select-bar[role='toolbar'] .button {
+    flex-direction: column;
+    gap: 2px;
+    min-height: 48px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+}
+
+/* Le bilan de l'envoi se pose au-dessus de la barre. */
+[data-theme]:has(.select-bar) .upload-status {
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
 }
 
 /* --- Souvenirs --- */
@@ -388,6 +596,16 @@ html:has(dialog[open]) {
   text-transform: uppercase;
 }
 
+.votes-block {
+  display: grid;
+  gap: 8px;
+}
+
+/* Garde sa ligne pendant que les prénoms arrivent. */
+.liked-by {
+  min-height: 1.5em;
+}
+
 .votes {
   display: flex;
   gap: 8px;
@@ -404,6 +622,9 @@ html:has(dialog[open]) {
 }
 
 @media (max-width: 760px) {
+  .head-actions {
+    flex-direction: row;
+  }
   .viewer[open] {
     grid-template: minmax(0, 1.5fr) minmax(0, 1fr) / minmax(0, 1fr);
   }
@@ -411,11 +632,16 @@ html:has(dialog[open]) {
     gap: 16px;
     padding: 16px var(--gutter) calc(24px + env(safe-area-inset-bottom, 0px));
   }
-  /* La date prend toute la ligne : le bouton passe dessous, du même côté qu'elle. */
-  .day > header .button {
-    margin-left: -8px;
+  /* Tout tient sur une ligne : fixé en haut, l'en-tête doit rester mince. */
+  .day > header .button > span,
+  [data-selecting] .day > header .numbers {
+    position: absolute;
+    clip-path: inset(50%);
   }
-  .viewer-panel > .votes {
+  .day > header .button {
+    min-width: 44px;
+  }
+  .viewer-panel > .votes-block {
     order: -1;
   }
   /* Au doigt, on balaie ; les flèches cacheraient la photo. */
@@ -426,6 +652,9 @@ html:has(dialog[open]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tile img {
+    transition: none;
+  }
   .upload-status {
     transition-property: opacity;
   }

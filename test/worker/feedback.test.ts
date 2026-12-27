@@ -51,7 +51,8 @@ describe('commenter', () => {
     expect(res).toMatchObject({ status: 201, body: { comment: { text: 'On avait si froid !', userName: 'Lea' } } });
     const { comments } = (await papa.get(`/api/photos/${id}/comments`)).body;
     expect(comments).toEqual([
-      { id: expect.any(String), userId: lea.id, userName: 'Lea', text: 'On avait si froid !', day: null, createdAt: expect.any(Number) },
+      { id: expect.any(String), userId: lea.id, userName: 'Lea', text: 'On avait si froid !', day: null,
+        photoCount: 1, createdAt: expect.any(Number) },
     ]);
     expect(await listPhotos(papa, album.id)).toMatchObject([{ commentCount: 1 }]);
   });

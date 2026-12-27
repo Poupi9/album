@@ -1,4 +1,4 @@
-import { ArrowDown, Heart, MessageCircle, ThumbsDown, Trash2, Undo2 } from 'lucide-react';
+import { MessageCircle, Trash2, Undo2 } from 'lucide-react';
 import {
   animate,
   AnimatePresence,
@@ -19,6 +19,7 @@ import { decide, voteForKey } from '../sort/decide.ts';
 import { Deck } from '../sort/deck.ts';
 import { Comments } from '../ui/comments.tsx';
 import { Dialog, Failure, Loading } from '../ui/controls.tsx';
+import { CHOICES } from '../ui/votes.ts';
 
 /** Ce qui vient de se passer, pour savoir comment les cartes entrent et sortent. */
 interface Step {
@@ -296,15 +297,17 @@ function SortDeck({ album, photos }: { album: AlbumDetail; photos: Photo[] }) {
             <button className="round" aria-label="Annuler" title="Annuler (Z)" disabled={!deck.canUndo} onClick={() => undo(true)}>
               <Undo2 size={20} />
             </button>
-            <button className="round big" aria-label="Je n'aime pas" title="Je n'aime pas (←)" onClick={() => choose(-1, true)}>
-              <ThumbsDown size={24} />
-            </button>
-            <button className="round big" aria-label="Neutre" title="Neutre (↓)" onClick={() => choose(0, true)}>
-              <ArrowDown size={24} />
-            </button>
-            <button className="round big like" aria-label="J'aime" title="J'aime (→)" onClick={() => choose(1, true)}>
-              <Heart size={24} />
-            </button>
+            {CHOICES.map(({ value, label, icon: Icon, key }) => (
+              <button
+                key={value}
+                className={`round big ${value === 1 ? 'like' : ''}`}
+                aria-label={label}
+                title={`${label} (${key})`}
+                onClick={() => choose(value, true)}
+              >
+                <Icon size={24} />
+              </button>
+            ))}
             <button className="round" aria-label="Ajouter un souvenir" title="Ajouter un souvenir" onClick={() => setCommenting(true)}>
               <MessageCircle size={20} />
             </button>

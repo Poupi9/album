@@ -2,6 +2,7 @@ import { ImagePlus, X } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { count } from '../format.ts';
 import { Dialog } from '../ui/controls.tsx';
+import { Advice, isIOS, needsAdvice } from './advice.tsx';
 import { uploadQueue } from './uploader.ts';
 
 function PickPhotos({
@@ -34,36 +35,30 @@ function PickPhotos({
 
 const ADVICE_KEY = 'conseil-envoi-vu';
 
-/** Au premier envoi, explique comment garder la date et le lieu des photos. */
+/** Explique, avant d'ouvrir la galerie, ce qu'il faut savoir sur cet appareil. */
 export function AddPhotos({ albumId, primary = false }: { albumId: string; primary?: boolean }) {
-  const [advised, setAdvised] = useState(() => localStorage.getItem(ADVICE_KEY) !== null);
+  const [seen, setSeen] = useState(() => localStorage.getItem(ADVICE_KEY) !== null);
   const [open, setOpen] = useState(false);
+  const ios = isIOS(navigator.userAgent, navigator.maxTouchPoints);
   return (
     <>
-      {advised ? (
-        <PickPhotos albumId={albumId} primary={primary} />
-      ) : (
+      {needsAdvice({ seen, ios }) ? (
         <button className={`button ${primary ? 'primary' : ''}`} onClick={() => setOpen(true)}>
           <ImagePlus size={18} /> Ajouter des photos
         </button>
+      ) : (
+        <PickPhotos albumId={albumId} primary={primary} />
       )}
       {open && (
         <Dialog title="Avant de commencer" onClose={() => setOpen(false)}>
           <div className="stack" style={{ gap: 16 }}>
-            <p>
-              Prends tes photos dans ta galerie plutôt que dans WhatsApp, qui efface leur date et
-              leur lieu.
-            </p>
-            <p>
-              Sur iPhone, touche « Options » dans la fenêtre de choix et laisse la position activée :
-              elle servira à former les chapitres de l'album.
-            </p>
+            <Advice seen={seen} ios={ios} />
             <PickPhotos
               albumId={albumId}
               primary
               onPicked={() => {
                 localStorage.setItem(ADVICE_KEY, '1');
-                setAdvised(true);
+                setSeen(true);
                 setOpen(false);
               }}
             />

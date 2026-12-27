@@ -24,12 +24,14 @@ export function nearestIndex(
   return best;
 }
 
-/** Vrai si poser la photo là la laisse à sa place dans la journée. */
-export function isSameSpot(day: string[], movedId: string, anchorId: string, side: Side): boolean {
-  if (movedId === anchorId) return true;
-  const from = day.indexOf(movedId);
-  if (from === -1) return false;
-  return day[side === 'after' ? from - 1 : from + 1] === anchorId;
+/** Vrai si poser les photos là les laisse à leur place dans la journée. */
+export function isSameSpot(day: string[], movedIds: string[], anchorId: string, side: Side): boolean {
+  const moved = new Set(movedIds);
+  if (moved.has(anchorId)) return true;
+  if (!movedIds.every((id) => day.includes(id))) return false;
+  const after = day.filter((id) => !moved.has(id));
+  after.splice(after.indexOf(anchorId) + Number(side === 'after'), 0, ...movedIds);
+  return after.every((id, i) => id === day[i]);
 }
 
 /** Pixels à faire défiler par milliseconde quand le doigt approche d'un bord. */
