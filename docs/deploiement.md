@@ -2,7 +2,7 @@
 
 Le site a sa propre adresse, `album.geoffreyprevot.com`, à côté de `portfolio.geoffreyprevot.com` qui n'est pas touché. Toutes les commandes se lancent depuis le dossier `album`.
 
-**Déjà fait le 23 décembre 2026 :** R2 activé, base et stockage créés, site publié. Il reste l'étape 4 (le code d'inscription), puis les vérifications de l'étape 5. Les étapes 1 à 3 ne servent que pour repartir de zéro ou changer d'ordinateur.
+**Déjà fait le 23 décembre 2026 :** R2 activé, base et stockage créés, site publié. Il reste les vérifications de l'étape 5. Les étapes 1 à 3 ne servent que pour repartir de zéro ou changer d'ordinateur.
 
 ## Avant de commencer
 

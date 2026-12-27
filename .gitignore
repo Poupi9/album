@@ -6,3 +6,7 @@ dist/
 .DS_Store
 ._*
 *.tsbuildinfo
+
+# Réglages et outils personnels des assistants de code
+.claude/
+skills-lock.json
